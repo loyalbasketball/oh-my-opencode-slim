@@ -55,6 +55,14 @@ The main idea is simple: instead of forcing one model to do everything, the plug
   [example presets](#preset-docs) go stale quickly. Use them for ideas, then
   build your own around the models you actually have.
 
+### 🧩 Orca Dual-Subscription Plugin (`orca-plugin/`)
+
+This fork includes a native **Orca (`>=1.4.276`)** `trusted-worker` plugin in [`orca-plugin/`](orca-plugin/), built for **Codex (GPT) + Antigravity (Gemini)** dual-subscription workflows:
+
+- **Per-Role & Council Model/Effort Routing**: Assign subscription (`codex` / `antigravity`), exact `--model` ID, and `--effort` independently for `Explorer`, `Oracle`, `Fixer`, `Designer`, `Council Synthesizer`, and Council seats, with live discovery via `orca agent models`.
+- **Ported Slim Capabilities**: Parallel `Council` consensus (with Git worktree isolation), `/interview` spec clarification wizard, `Deepwork` / `Verification Planning` / `Simplify` / `Codemap` workflow templates, `agent.prompt.before` hooks, and the `slim_tools` MCP server (`smartfetch` + `slim_codemap_scan`).
+- **Setup & End-to-End Project Guide**: Read [**`orca-plugin/README.md`**](orca-plugin/README.md) for installation, dev reload, validation commands, and a full step-by-step project walkthrough.
+
 ### What Users Say
 
 > “Task management went from 5/10 to 8-9/10 easily. The Orchestrator sends

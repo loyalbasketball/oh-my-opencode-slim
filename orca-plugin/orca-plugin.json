@@ -1,0 +1,284 @@
+{
+  "manifestVersion": 2,
+  "id": "slim-council",
+  "name": "Oh My Slim (Dual-Sub)",
+  "version": "0.2.0",
+  "description": "Ported from oh-my-opencode-slim: specialist roles, per-role model/effort selection, Council multi-model consensus, Interview wizard, and smartfetch MCP for Codex + Antigravity subscriptions in Orca.",
+  "author": {
+    "name": "loyalbasketball",
+    "url": "https://github.com/loyalbasketball/oh-my-opencode-slim"
+  },
+  "repository": "https://github.com/loyalbasketball/oh-my-opencode-slim",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.276"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "slim-council",
+        "title": "Slim Council",
+        "icon": "bot",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "slim-status",
+        "text": "Slim: Dual-Sub",
+        "icon": "bot",
+        "tone": "accent",
+        "tooltip": "Oh My Slim Dual-Subscription Orchestrator (click to cycle preset)",
+        "command": "slim.cyclePreset"
+      }
+    ],
+    "commands": [
+      {
+        "id": "slim.cyclePreset",
+        "title": "Oh My Slim: Cycle Preset",
+        "when": "global"
+      },
+      {
+        "id": "slim.clearRun",
+        "title": "Oh My Slim: Clear Current Council Run",
+        "when": "global"
+      }
+    ],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      },
+      {
+        "on": "workspace.changed"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "agent.prompt.before",
+        "onError": "pass"
+      }
+    ],
+    "mcpServers": [
+      {
+        "name": "slim_tools",
+        "command": "node",
+        "args": ["./mcp/smartfetch-server.mjs"]
+      }
+    ],
+    "settings": [
+      {
+        "key": "activePreset",
+        "title": "Active Preset",
+        "description": "Default role-to-subscription and model mapping strategy.",
+        "type": "string",
+        "default": "dual-balanced",
+        "enum": ["dual-balanced", "research-writing", "code-review"],
+        "enumLabels": [
+          "Dual-Sub Balanced (Dev)",
+          "Research & Academic Writing",
+          "Cross-Model Code Review"
+        ]
+      },
+      {
+        "key": "explorerAgent",
+        "title": "Explorer / Librarian Agent",
+        "description": "Subscription brand used for codebase recon and long-context reading.",
+        "type": "string",
+        "default": "antigravity",
+        "enum": ["antigravity", "codex"],
+        "enumLabels": ["Antigravity (Gemini)", "Codex (GPT)"]
+      },
+      {
+        "key": "explorerModel",
+        "title": "Explorer Model ID",
+        "description": "Optional specific model ID (empty = Orca default).",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "explorerEffort",
+        "title": "Explorer Effort",
+        "description": "Reasoning effort when Explorer Model ID is set.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "oracleAgent",
+        "title": "Oracle / Reviewer Agent",
+        "description": "Subscription brand used for architecture critique, debugging, and cross-review.",
+        "type": "string",
+        "default": "antigravity",
+        "enum": ["antigravity", "codex"],
+        "enumLabels": ["Antigravity (Gemini)", "Codex (GPT)"]
+      },
+      {
+        "key": "oracleModel",
+        "title": "Oracle Model ID",
+        "description": "Optional specific model ID (empty = Orca default).",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "oracleEffort",
+        "title": "Oracle Effort",
+        "description": "Reasoning effort when Oracle Model ID is set.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "fixerAgent",
+        "title": "Fixer / Implementer Agent",
+        "description": "Subscription brand used for bounded edits, code changes, and LaTeX drafting.",
+        "type": "string",
+        "default": "codex",
+        "enum": ["codex", "antigravity"],
+        "enumLabels": ["Codex (GPT)", "Antigravity (Gemini)"]
+      },
+      {
+        "key": "fixerModel",
+        "title": "Fixer Model ID",
+        "description": "Optional specific model ID (empty = Orca default).",
+        "type": "string",
+        "default": "gpt-6.2-sol"
+      },
+      {
+        "key": "fixerEffort",
+        "title": "Fixer Effort",
+        "description": "Reasoning effort when Fixer Model ID is set.",
+        "type": "string",
+        "default": "high"
+      },
+      {
+        "key": "designerAgent",
+        "title": "Designer Agent",
+        "description": "Subscription brand used for UI/UX layout, styling, and visual polish.",
+        "type": "string",
+        "default": "codex",
+        "enum": ["codex", "antigravity"],
+        "enumLabels": ["Codex (GPT)", "Antigravity (Gemini)"]
+      },
+      {
+        "key": "designerModel",
+        "title": "Designer Model ID",
+        "description": "Optional specific model ID (empty = Orca default).",
+        "type": "string",
+        "default": "gpt-6.2-sol"
+      },
+      {
+        "key": "designerEffort",
+        "title": "Designer Effort",
+        "description": "Reasoning effort when Designer Model ID is set.",
+        "type": "string",
+        "default": "medium"
+      },
+      {
+        "key": "synthesizerAgent",
+        "title": "Council Synthesizer Agent",
+        "description": "Subscription brand that synthesizes Codex + Antigravity council responses.",
+        "type": "string",
+        "default": "antigravity",
+        "enum": ["antigravity", "codex"],
+        "enumLabels": ["Antigravity (Gemini)", "Codex (GPT)"]
+      },
+      {
+        "key": "synthesizerModel",
+        "title": "Synthesizer Model ID",
+        "description": "Optional specific model ID (empty = Orca default).",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "synthesizerEffort",
+        "title": "Synthesizer Effort",
+        "description": "Reasoning effort when Synthesizer Model ID is set.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "councilCodexModel",
+        "title": "Council Codex Seat Model",
+        "description": "Model ID used by the Codex seat during Council runs.",
+        "type": "string",
+        "default": "gpt-6.2-astra"
+      },
+      {
+        "key": "councilCodexEffort",
+        "title": "Council Codex Seat Effort",
+        "description": "Reasoning effort for the Council Codex seat.",
+        "type": "string",
+        "default": "high"
+      },
+      {
+        "key": "councilAntigravityModel",
+        "title": "Council Antigravity Seat Model",
+        "description": "Model ID used by the Antigravity seat during Council runs (empty = Orca default).",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "councilAntigravityEffort",
+        "title": "Council Antigravity Seat Effort",
+        "description": "Reasoning effort for the Council Antigravity seat.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "councilUseWorktrees",
+        "title": "Use Isolated Git Worktrees",
+        "description": "Create separate Git worktrees for Council seats when inside a Git project.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "autoInjectCouncilHint",
+        "title": "Auto-inject Council Procedure",
+        "description": "Inject Orca dual-subscription Council guidance on multi-model triggers in agent.prompt.before.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "autoInjectPhaseReminder",
+        "title": "Auto-inject Phase Reminder",
+        "description": "Inject Slim verification/reconciliation reminder in agent.prompt.before.",
+        "type": "boolean",
+        "default": true
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "workspace:create"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "terminal:read"
+    },
+    {
+      "kind": "terminal:send"
+    },
+    {
+      "kind": "notifications:show"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    }
+  ]
+}

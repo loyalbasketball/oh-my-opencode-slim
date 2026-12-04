@@ -44,6 +44,14 @@ oh-my-opencode-slim 是一个用于 OpenCode 的智能体编排插件。它内�
 - **[代码智能工具](docs/tools.md)** —— LSP 工具、支持 25 种语言的 AST 感知搜索，以及用于文档和 GitHub 代码搜索的内置 MCP。
 - **[完全可定制](docs/configuration.md)** —— 自定义智能体、提示词覆盖、按智能体控制的 Skill/MCP 权限，以及[项目本地定制](docs/configuration.md)。
 
+### 🧩 本 Fork 新增：Orca 双订阅原生插件（`orca-plugin/`）
+
+本仓库在 [`orca-plugin/`](orca-plugin/) 目录额外提供面向 **Orca (`>=1.4.276`)** 的原生 GUI 插件 **Oh My Slim (Dual-Sub)**，专为 **Codex (GPT) + Antigravity (Gemini)** 双订阅协同打造：
+
+- **精确到模型与推理深度的角色分工**：支持为 `Explorer`、`Oracle`、`Fixer`、`Designer`、`Council Synthesizer` 及 Council 双席位分别指定订阅、模型 ID（如 `gpt-6.2-sol`、`gpt-6.2-astra`、`gemini-4-hydrogen` 等）与 `effort`。
+- **完整工作流移植**：内置 `Council` 双模型并行会诊与裁决、`/interview` 多轮需求澄清与 11 节 Spec 导出、`Deepwork` / `Verification Planning` / `Simplify` / `Codemap` 模板、`agent.prompt.before` 自动引导钩子，以及 `slim_tools` MCP（`smartfetch` + `slim_codemap_scan`）。
+- **快速使用与完整教程**：详见 [**Orca 插件完整使用说明与实战项目教程 (`orca-plugin/README.md`)**](orca-plugin/README.md)（包含本地加载、更新方法，以及“假设完成一个项目从第 0 步到第 5 步的完整步骤”）。
+
 ### OpenAI GPT-6
 
 <p align="center">
