@@ -1,10 +1,15 @@
 import type {
   AgentBrand,
+  BotDispatchRecord,
+  BotMailType,
   ConfigurableRoleKey,
   CouncilRunState,
   InterviewSessionState,
   ModelCatalogEntry,
   ModelCatalogMap,
+  OfficeModeId,
+  OrcaBotChatSummary,
+  OrcaBotSummary,
   PresetId,
   RoleDispatchRecord,
   SlimRole,
@@ -15,11 +20,16 @@ import type {
 
 export type {
   AgentBrand,
+  BotDispatchRecord,
+  BotMailType,
   ConfigurableRoleKey,
   CouncilRunState,
   InterviewSessionState,
   ModelCatalogEntry,
   ModelCatalogMap,
+  OfficeModeId,
+  OrcaBotChatSummary,
+  OrcaBotSummary,
   PresetId,
   RoleDispatchRecord,
   SlimRole,
@@ -99,6 +109,39 @@ declare module 'orca' {
     }
     'slim.clearRun': {
       output: SlimSnapshot
+    }
+    'slim.refreshBots': {
+      output: SlimSnapshot
+    }
+    'slim.loadBotChats': {
+      input: { botName: string }
+      output: SlimSnapshot
+    }
+    'slim.openBotChat': {
+      input: { botName: string; chatId: string }
+      output: { opened: boolean }
+    }
+    'slim.sendToBot': {
+      input: {
+        toBot: string
+        type: BotMailType
+        subject: string
+        body: string
+        newChat?: boolean
+      }
+      output: SlimSnapshot
+    }
+    'slim.handoffInterviewToBot': {
+      input: { toBot: string; newChat?: boolean }
+      output: SlimSnapshot
+    }
+    'slim.handoffCouncilToBot': {
+      input: { toBot: string; newChat?: boolean }
+      output: SlimSnapshot
+    }
+    'slim.attachSlimToolsToBot': {
+      input: { botName: string }
+      output: { attached: boolean; command: string }
     }
   }
 

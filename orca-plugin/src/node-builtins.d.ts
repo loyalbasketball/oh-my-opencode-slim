@@ -32,9 +32,14 @@ declare module 'node:fs' {
 declare module 'node:path' {
   const pathDefault: {
     join(...segments: string[]): string
+    resolve(...segments: string[]): string
     dirname(targetPath: string): string
     basename(targetPath: string, suffix?: string): string
     extname(targetPath: string): string
   }
   export default pathDefault
+}
+
+declare module 'node:url' {
+  export function fileURLToPath(url: string | URL): string
 }

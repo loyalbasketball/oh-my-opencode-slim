@@ -37,6 +37,7 @@ import {
 import './protocol'
 import {
   type AgentBrand,
+  type BotMailType,
   type ConfigurableRoleKey,
   DEFAULT_MODEL_CATALOGS,
   DEFAULT_SLIM_SETTINGS,
@@ -45,6 +46,10 @@ import {
   type InterviewSessionState,
   type ModelCatalogEntry,
   type ModelCatalogMap,
+  OFFICE_MODE_ORDER,
+  OFFICE_MODES,
+  type OfficeModeId,
+  type OfficeRoleTemplate,
   type PresetId,
   PRESET_ORDER,
   resolveCouncilSeatSpec,
@@ -60,7 +65,18 @@ import {
 } from './slim-domain'
 
 type DispatchMode = 'council' | 'role'
-type TabId = 'dispatch' | 'interview' | 'team' | 'rules'
+type TabId = 'dispatch' | 'interview' | 'office' | 'team' | 'rules'
+
+const OFFICE_MODE_OPTIONS = OFFICE_MODE_ORDER.map((id) => ({
+  value: id,
+  label: OFFICE_MODES[id].label,
+}))
+
+const BOT_MAIL_TYPE_OPTIONS: { value: BotMailType; label: string }[] = [
+  { value: 'handoff', label: '正式交接 (Handoff)' },
+  { value: 'question', label: '提问 / 评审 (Question)' },
+  { value: 'status', label: '记录状态 (Status)' },
+]
 
 const DEFAULT_SENTINEL = '__default__'
 
@@ -172,6 +188,16 @@ const interviewAnswersAtom = atom<Record<string, string>>({})
 const interviewExtraNoteAtom = atom<string>('')
 const customModelDraftsAtom = atom<Record<string, string>>({})
 
+const botTargetAtom = atom<string>('slim.botTarget', 'pm', { persist: 'plugin' })
+const botMailTypeAtom = atom<BotMailType>('slim.botMailType', 'handoff', {
+  persist: 'plugin',
+})
+const botSubjectAtom = atom<string>('')
+const botBodyAtom = atom<string>('')
+const botNewChatAtom = atom<boolean>('slim.botNewChat', true, {
+  persist: 'plugin',
+})
+
 const PRESET_OPTIONS = PRESET_ORDER.map((id) => ({
   value: id,
   label: SLIM_PRESETS[id].label,
@@ -216,6 +242,43 @@ function statusTone(state: string): Tone {
 
 function brandLabel(brand: AgentBrand): string {
   return brand === 'antigravity' ? 'Antigravity' : 'Codex'
+}
+
+function buildBotTargetOptions(
+  snapshot: SlimSnapshot,
+  officeMode: OfficeModeId,
+  currentTarget: string,
+): { value: string; label: string }[] {
+  const seen = new Set<string>()
+  const options: { value: string; label: string }[] = []
+
+  for (const bot of snapshot.bots) {
+    if (!seen.has(bot.name)) {
+      seen.add(bot.name)
+      options.push({
+        value: bot.name,
+        label: bot.purpose
+          ? `${bot.name} — ${bot.purpose.slice(0, 32)}`
+          : `${bot.name} (本机在线 Bot)`,
+      })
+    }
+  }
+
+  for (const role of OFFICE_MODES[officeMode].roles) {
+    if (!seen.has(role.botName)) {
+      seen.add(role.botName)
+      options.push({
+        value: role.botName,
+        label: `${role.botName} — ${role.title}`,
+      })
+    }
+  }
+
+  const clean = currentTarget.trim()
+  if (clean && !seen.has(clean)) {
+    options.push({ value: clean, label: `自定义 Bot：${clean}` })
+  }
+  return options
 }
 
 function toSelectValue(raw: string): string {
@@ -512,6 +575,111 @@ async function handleFocusTerminal(terminalId: string): Promise<void> {
   })
 }
 
+async function handleRefreshBots(): Promise<void> {
+  await runAction(async () => {
+    const next = await plugin.request('slim.refreshBots')
+    set(snapshotAtom, next)
+  }, '已从 Orca CLI 刷新本机 Bot 通讯录。')
+}
+
+async function handleLoadBotChats(botName: string): Promise<void> {
+  await runAction(async () => {
+    const next = await plugin.request('slim.loadBotChats', { botName })
+    set(snapshotAtom, next)
+  }, `已拉取 Bot "${botName}" 的最近会话列表。`)
+}
+
+async function handleOpenBotChat(botName: string, chatId: string): Promise<void> {
+  await runAction(async () => {
+    await plugin.request('slim.openBotChat', { botName, chatId })
+  }, `已尝试打开 Bot "${botName}" 的会话标签页。`)
+}
+
+async function handleSendToBot(): Promise<void> {
+  const toBot = read(botTargetAtom).trim()
+  const subject = read(botSubjectAtom).trim()
+  const body = read(botBodyAtom).trim()
+  if (!toBot) {
+    set(errorAtom, '请先选择或输入目标 Bot 名称。')
+    return
+  }
+  if (!subject || !body) {
+    set(errorAtom, '请填写消息主题和具体内容后再发送。')
+    return
+  }
+  const type = read(botMailTypeAtom)
+  const newChat = read(botNewChatAtom)
+  await runAction(async () => {
+    const next = await plugin.request('slim.sendToBot', {
+      toBot,
+      type,
+      subject,
+      body,
+      newChat,
+    })
+    set(snapshotAtom, next)
+    set(botSubjectAtom, '')
+    set(botBodyAtom, '')
+  }, `已向 bot:${toBot} 发送 ${type} 消息。`)
+}
+
+async function handleHandoffCouncilToBot(): Promise<void> {
+  const toBot = read(botTargetAtom).trim()
+  if (!toBot) {
+    set(errorAtom, '请先选择要转交的目标 Bot。')
+    return
+  }
+  await runAction(async () => {
+    const next = await plugin.request('slim.handoffCouncilToBot', {
+      toBot,
+      newChat: true,
+    })
+    set(snapshotAtom, next)
+  }, `已将当前 Council 会诊结果转交给 bot:${toBot}。`)
+}
+
+async function handleHandoffInterviewToBot(): Promise<void> {
+  const toBot = read(botTargetAtom).trim()
+  if (!toBot) {
+    set(errorAtom, '请先选择要转交的目标 Bot。')
+    return
+  }
+  await runAction(async () => {
+    const next = await plugin.request('slim.handoffInterviewToBot', {
+      toBot,
+      newChat: true,
+    })
+    set(snapshotAtom, next)
+  }, `已将当前需求 Spec 转交给 bot:${toBot}。`)
+}
+
+async function handleAttachSlimToolsToBot(botName: string): Promise<void> {
+  await runAction(async () => {
+    await plugin.request('slim.attachSlimToolsToBot', { botName })
+  }, `已为 bot:${botName} 挂载 slim_tools MCP 工具（smartfetch + slim_codemap_scan）。`)
+}
+
+async function handleExportRoleSoul(
+  modeId: OfficeModeId,
+  role: OfficeRoleTemplate,
+): Promise<void> {
+  try {
+    const res = await files.saveAs({
+      suggestedName: `${modeId}-${role.botName}.SOUL.md`,
+      mimeType: 'text/markdown',
+      data: role.soulMarkdown,
+    })
+    if (res.status === 'saved') {
+      set(
+        noticeAtom,
+        `已导出 ${role.botName} 的 SOUL.md 模板，可放到 ~/.orca/bots/${role.botName}/SOUL.md。`,
+      )
+    }
+  } catch (error) {
+    set(errorAtom, error instanceof Error ? error.message : String(error))
+  }
+}
+
 export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(
     plugin.on('slim.stateChanged', (snapshot) => {
@@ -804,6 +972,37 @@ function renderDispatchTab(
                 清除记录
               </Button>
             </Row>
+
+            <Separator />
+            <Box border padding="sm" radius="md" background="muted">
+              <Stack gap="xs">
+                <Text weight="semibold" size="xs">
+                  联动办公室 Bot：转交本次会诊结论
+                </Text>
+                <Select
+                  label="会诊转交目标 Bot"
+                  value={read(botTargetAtom)}
+                  options={buildBotTargetOptions(
+                    snapshot,
+                    settings.officeMode,
+                    read(botTargetAtom),
+                  )}
+                  disabled={busy}
+                  onChange={(value) => set(botTargetAtom, value)}
+                />
+                <Row gap="xs">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    icon="bot"
+                    disabled={busy}
+                    onPress={() => void handleHandoffCouncilToBot()}
+                  >
+                    转交给该 Bot 跟进 (Handoff)
+                  </Button>
+                </Row>
+              </Stack>
+            </Box>
           </Stack>
         </Card>
       ) : null}
@@ -850,7 +1049,11 @@ function renderDispatchTab(
   )
 }
 
-function renderInterviewTab(snapshot: SlimSnapshot, busy: boolean) {
+function renderInterviewTab(
+  snapshot: SlimSnapshot,
+  settings: SlimSettings,
+  busy: boolean,
+) {
   const interview = snapshot.interview
   const answers = read(interviewAnswersAtom)
   const extraNote = read(interviewExtraNoteAtom)
@@ -1104,9 +1307,330 @@ function renderInterviewTab(snapshot: SlimSnapshot, busy: boolean) {
                 导出 Spec (.md)
               </Button>
             </Row>
+
+            <Box border padding="sm" radius="md" background="muted">
+              <Stack gap="xs">
+                <Text weight="semibold" size="xs">
+                  联动办公室 Bot：将定稿 Spec 交给常驻员工推进
+                </Text>
+                <Select
+                  label="Spec 转交目标 Bot"
+                  value={read(botTargetAtom)}
+                  options={buildBotTargetOptions(
+                    snapshot,
+                    settings.officeMode,
+                    read(botTargetAtom),
+                  )}
+                  disabled={busy}
+                  onChange={(value) => set(botTargetAtom, value)}
+                />
+                <Row gap="xs">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    icon="bot"
+                    disabled={busy}
+                    onPress={() => void handleHandoffInterviewToBot()}
+                  >
+                    将 Spec 转交给该 Bot (Handoff)
+                  </Button>
+                </Row>
+              </Stack>
+            </Box>
           </Stack>
         )}
       </Card>
+    </Stack>
+  )
+}
+
+function renderOfficeTab(
+  snapshot: SlimSnapshot,
+  settings: SlimSettings,
+  busy: boolean,
+) {
+  const officeMode = settings.officeMode
+  const officeDef = OFFICE_MODES[officeMode] ?? OFFICE_MODES.dev
+  const botTarget = read(botTargetAtom)
+  const mailType = read(botMailTypeAtom)
+  const subject = read(botSubjectAtom)
+  const body = read(botBodyAtom)
+  const newChat = read(botNewChatAtom)
+
+  return (
+    <Stack gap="md">
+      <Card
+        title="Bot 办公室编制与协作蓝图"
+        description={officeDef.description}
+      >
+        <Stack gap="sm">
+          <Select
+            label="办公室模式"
+            value={officeMode}
+            options={OFFICE_MODE_OPTIONS}
+            disabled={busy}
+            onChange={(value) => {
+              const nextMode = (value === 'research' ? 'research' : 'dev') as OfficeModeId
+              if (
+                (nextMode === 'research' && botTarget === 'pm') ||
+                (nextMode === 'dev' && botTarget === 'pi')
+              ) {
+                set(botTargetAtom, nextMode === 'research' ? 'pi' : 'pm')
+              }
+              void handleSettingChange('officeMode', nextMode)
+            }}
+          />
+          <Callout tone="accent" title="推荐协作链路" icon="bot">
+            {officeDef.workflowSummary}
+          </Callout>
+
+          {officeDef.roles.map((role) => (
+            <Box
+              key={`${officeMode}-${role.botName}`}
+              border
+              padding="sm"
+              radius="md"
+              background="muted"
+            >
+              <Stack gap="xs">
+                <Row justify="between" align="center" wrap>
+                  <Row gap="xs" align="center">
+                    <Text weight="semibold" size="sm">
+                      {role.title}
+                    </Text>
+                    <Badge tone="accent">{`bot:${role.botName}`}</Badge>
+                  </Row>
+                  <Badge tone="neutral">{role.recommendedModelHint}</Badge>
+                </Row>
+                <Text muted size="xs">
+                  职责：{role.responsibilities}
+                </Text>
+                <Text muted size="xs">
+                  协作关系：{role.communicatesWith}
+                </Text>
+                <Row gap="xs" wrap>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    icon="download"
+                    disabled={busy}
+                    onPress={() => void handleExportRoleSoul(officeMode, role)}
+                  >
+                    导出 SOUL.md
+                  </Button>
+                  {role.attachSlimTools ? (
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      icon="plug"
+                      disabled={busy}
+                      onPress={() => void handleAttachSlimToolsToBot(role.botName)}
+                    >
+                      挂载 slim_tools MCP
+                    </Button>
+                  ) : null}
+                </Row>
+                <Collapsible
+                  title={`查看 ${role.botName} 的 SOUL.md 协作规范`}
+                  defaultOpen={false}
+                >
+                  <CodeView
+                    code={role.soulMarkdown}
+                    wrap
+                    maxHeight="sm"
+                    label={`${role.botName}/SOUL.md`}
+                  />
+                </Collapsible>
+              </Stack>
+            </Box>
+          ))}
+        </Stack>
+      </Card>
+
+      <Card
+        title="本机 Orca Bot 通讯录"
+        description="通过 orca bot list / chats 同步你已创建的常驻 Bot 员工，支持一键查看会话或挂载 slim_tools"
+      >
+        <Stack gap="sm">
+          <Row justify="between" align="center" wrap>
+            <Text muted size="xs">
+              已同步本机 Bot：{snapshot.bots.length} 个
+            </Text>
+            <Button
+              variant="outline"
+              size="xs"
+              icon="refresh"
+              disabled={busy}
+              onPress={() => void handleRefreshBots()}
+            >
+              刷新 Bot 列表
+            </Button>
+          </Row>
+
+          {snapshot.bots.length === 0 ? (
+            <EmptyState
+              title="尚未同步到本机 Orca Bot"
+              description="先在 Orca 中创建对应工位 Bot（可导入上方 SOUL.md 模板），再点击“刷新 Bot 列表”即可在此管理。"
+              icon="bot"
+            />
+          ) : (
+            <Stack gap="xs">
+              {snapshot.bots.map((bot) => {
+                const chats = snapshot.botChats[bot.name] ?? []
+                return (
+                  <Box
+                    key={bot.name}
+                    border
+                    padding="sm"
+                    radius="md"
+                    background="muted"
+                  >
+                    <Stack gap="xs">
+                      <Row justify="between" align="center" wrap>
+                        <Row gap="xs" align="center">
+                          <Text weight="semibold" size="sm">
+                            {bot.name}
+                          </Text>
+                          <Badge tone="neutral">{bot.address}</Badge>
+                          {bot.agent ? (
+                            <Badge tone="accent">{bot.agent}</Badge>
+                          ) : null}
+                        </Row>
+                        <Row gap="xs">
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            icon="refresh"
+                            disabled={busy}
+                            onPress={() => void handleLoadBotChats(bot.name)}
+                          >
+                            查看会话
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            icon="plug"
+                            disabled={busy}
+                            onPress={() => void handleAttachSlimToolsToBot(bot.name)}
+                          >
+                            挂 slim_tools
+                          </Button>
+                        </Row>
+                      </Row>
+                      {bot.purpose ? (
+                        <Text muted size="xs">
+                          {bot.purpose}
+                        </Text>
+                      ) : null}
+                      {chats.length > 0 ? (
+                        <List label={`${bot.name} 最近会话`}>
+                          {chats.slice(0, 5).map((chat) => (
+                            <ListItem
+                              key={chat.id}
+                              title={chat.title}
+                              description={chat.preview ?? chat.lastActivity ?? chat.id}
+                              icon="bot"
+                            >
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                icon="open-external"
+                                disabled={busy}
+                                onPress={() =>
+                                  void handleOpenBotChat(bot.name, chat.id)
+                                }
+                              >
+                                打开聊天
+                              </Button>
+                            </ListItem>
+                          ))}
+                        </List>
+                      ) : null}
+                    </Stack>
+                  </Box>
+                )
+              })}
+            </Stack>
+          )}
+        </Stack>
+      </Card>
+
+      <Card
+        title="向办公室 Bot 派单 / 提问"
+        description="底层调用 orca orchestration send --to bot:<name>，让指定员工接手任务或跨岗位协作"
+      >
+        <Stack gap="sm">
+          <Select
+            label="目标办公室 Bot"
+            value={botTarget}
+            options={buildBotTargetOptions(snapshot, officeMode, botTarget)}
+            disabled={busy}
+            onChange={(value) => set(botTargetAtom, value)}
+          />
+          <RadioGroup
+            label="消息类型"
+            value={mailType}
+            orientation="horizontal"
+            disabled={busy}
+            options={BOT_MAIL_TYPE_OPTIONS}
+            onChange={(value) => set(botMailTypeAtom, value as BotMailType)}
+          />
+          <Switch
+            label="为本次交接/提问开启独立新会话 (--chat new)"
+            checked={newChat}
+            disabled={busy}
+            onChange={(checked) => set(botNewChatAtom, checked)}
+          />
+          <Input
+            label="消息主题"
+            value={subject}
+            placeholder="例如：请调研支付模块鉴权链路 / 请审稿第 3 节消融实验"
+            disabled={busy}
+            onChange={(value) => set(botSubjectAtom, value)}
+          />
+          <Textarea
+            label="派单内容 / 提问详情"
+            rows={4}
+            value={body}
+            placeholder="说明任务目标、相关文件路径、期望输出格式与验收要求..."
+            disabled={busy}
+            onChange={(value) => set(botBodyAtom, value)}
+            onSubmit={() => void handleSendToBot()}
+          />
+          <Row gap="xs">
+            <Button
+              tone="accent"
+              icon="play"
+              disabled={busy}
+              onPress={() => void handleSendToBot()}
+            >
+              {`发送给 bot:${botTarget || '...'}`}
+            </Button>
+          </Row>
+        </Stack>
+      </Card>
+
+      {snapshot.officeHistory.length > 0 ? (
+        <Card title="最近办公室流转记录">
+          <List label="办公室派单历史">
+            {snapshot.officeHistory.map((item) => (
+              <ListItem
+                key={item.id}
+                title={`bot:${item.toBot} · ${item.subject}`}
+                description={item.error ? `失败：${item.error}` : item.bodyPreview}
+                icon="bot"
+              >
+                <Row gap="xs" align="center">
+                  <Badge tone="neutral">{item.type}</Badge>
+                  <Badge tone={item.status === 'sent' ? 'success' : 'danger'}>
+                    {item.status}
+                  </Badge>
+                </Row>
+              </ListItem>
+            ))}
+          </List>
+        </Card>
+      ) : null}
     </Stack>
   )
 }
@@ -1551,6 +2075,9 @@ export default function Panel() {
     councilRun: null,
     recentDispatches: [],
     interview: null,
+    bots: [],
+    botChats: {},
+    officeHistory: [],
   }
 
   return (
@@ -1592,7 +2119,10 @@ export default function Panel() {
           {renderDispatchTab(effectiveSnapshot, settings, busy)}
         </Tab>
         <Tab value="interview" label="需求访谈" icon="book">
-          {renderInterviewTab(effectiveSnapshot, busy)}
+          {renderInterviewTab(effectiveSnapshot, settings, busy)}
+        </Tab>
+        <Tab value="office" label="Bot 办公室" icon="bot">
+          {renderOfficeTab(effectiveSnapshot, settings, busy)}
         </Tab>
         <Tab value="team" label="双订阅分工" icon="layers">
           {renderTeamTab(effectiveSnapshot, settings, busy)}

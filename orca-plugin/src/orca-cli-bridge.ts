@@ -1,12 +1,16 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   type AgentBrand,
+  type BotMailType,
   DEFAULT_MODEL_CATALOGS,
   type EffortOption,
   type ModelCatalogEntry,
   type ModelCatalogMap,
+  type OrcaBotChatSummary,
+  type OrcaBotSummary,
   type WorkspaceSummary,
 } from './slim-domain'
 
@@ -521,4 +525,155 @@ export async function sendAgentChatMessage(
   if (!canUseCliBridge()) return false
   await execCliCommand(['agent', 'send', sessionId, text, '--json'], 20_000)
   return true
+}
+
+function normalizeBotList(raw: unknown): OrcaBotSummary[] {
+  const candidates = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object'
+      ? ((raw as Record<string, unknown>).bots ??
+        (raw as Record<string, unknown>).items ??
+        [])
+      : []
+  if (!Array.isArray(candidates)) return []
+  const bots: OrcaBotSummary[] = []
+  for (const item of candidates) {
+    if (!item || typeof item !== 'object') continue
+    const obj = item as Record<string, unknown>
+    const name =
+      (typeof obj.name === 'string' && obj.name.trim()) ||
+      (typeof obj.id === 'string' && obj.id.trim()) ||
+      ''
+    if (!name) continue
+    const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : undefined
+    const purpose =
+      (typeof obj.purpose === 'string' && obj.purpose.trim()) ||
+      (typeof obj.description === 'string' && obj.description.trim()) ||
+      (typeof obj.summary === 'string' && obj.summary.trim()) ||
+      ''
+    const address =
+      (typeof obj.address === 'string' && obj.address.trim()) || `bot:${name}`
+    const agent =
+      typeof obj.agent === 'string' && obj.agent.trim() ? obj.agent.trim() : undefined
+    bots.push({ name, id, purpose, address, agent })
+  }
+  return bots
+}
+
+export async function listOrcaBots(): Promise<OrcaBotSummary[]> {
+  if (!canUseCliBridge()) return []
+  const result = await execCliCommand(['bot', 'list', '--json'], 12_000)
+  return normalizeBotList(result)
+}
+
+function normalizeBotChats(raw: unknown): OrcaBotChatSummary[] {
+  const candidates = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object'
+      ? ((raw as Record<string, unknown>).chats ??
+        (raw as Record<string, unknown>).items ??
+        [])
+      : []
+  if (!Array.isArray(candidates)) return []
+  const chats: OrcaBotChatSummary[] = []
+  for (const item of candidates) {
+    if (!item || typeof item !== 'object') continue
+    const obj = item as Record<string, unknown>
+    const id = typeof obj.id === 'string' ? obj.id.trim() : ''
+    if (!id) continue
+    const title =
+      (typeof obj.title === 'string' && obj.title.trim()) ||
+      (typeof obj.name === 'string' && obj.name.trim()) ||
+      id
+    const lastActivity =
+      (typeof obj.lastActivity === 'string' && obj.lastActivity.trim()) ||
+      (typeof obj.updatedAt === 'string' && obj.updatedAt.trim()) ||
+      undefined
+    const preview =
+      (typeof obj.lastSaid === 'string' && obj.lastSaid.trim()) ||
+      (typeof obj.lastAsked === 'string' && obj.lastAsked.trim()) ||
+      (typeof obj.preview === 'string' && obj.preview.trim()) ||
+      undefined
+    chats.push({ id, title, lastActivity, preview })
+  }
+  return chats
+}
+
+export async function listBotChats(botName: string): Promise<OrcaBotChatSummary[]> {
+  const cleanName = botName.trim().replace(/^bot:/, '')
+  if (!cleanName || !canUseCliBridge()) return []
+  const result = await execCliCommand(
+    ['bot', 'chats', '--bot', cleanName, '--json'],
+    12_000,
+  )
+  return normalizeBotChats(result)
+}
+
+export async function openBotChat(
+  botName: string,
+  chatId: string,
+): Promise<boolean> {
+  const cleanName = botName.trim().replace(/^bot:/, '')
+  const cleanChat = chatId.trim()
+  if (!cleanName || !cleanChat || !canUseCliBridge()) return false
+  await execCliCommand(
+    ['bot', 'chats', 'open', cleanChat, '--bot', cleanName, '--focus', '--json'],
+    12_000,
+  )
+  return true
+}
+
+export async function sendBotMail(params: {
+  toBot: string
+  type: BotMailType
+  subject: string
+  body: string
+  newChat?: boolean
+}): Promise<void> {
+  const cleanBot = params.toBot.trim().replace(/^bot:/, '')
+  if (!cleanBot) {
+    throw new Error('Target Bot name cannot be empty.')
+  }
+  if (!canUseCliBridge()) return
+  const args: string[] = [
+    'orchestration',
+    'send',
+    '--to',
+    `bot:${cleanBot}`,
+    '--type',
+    params.type,
+    '--subject',
+    params.subject.trim() || 'Slim Office Handoff',
+    '--body',
+    params.body,
+  ]
+  if (params.newChat) {
+    args.push('--chat', 'new')
+  }
+  args.push('--json')
+  await execCliCommand(args, 20_000)
+}
+
+export function resolveSlimMcpServerCommand(): string {
+  const currentDir = path.dirname(fileURLToPath(import.meta.url))
+  const mcpPath = path.resolve(currentDir, '..', 'mcp', 'smartfetch-server.mjs')
+  return `node ${mcpPath}`
+}
+
+export async function attachSlimToolsToBot(
+  botName: string,
+): Promise<{ attached: boolean; command: string }> {
+  const cleanName = botName.trim().replace(/^bot:/, '')
+  if (!cleanName) {
+    throw new Error('Bot name cannot be empty.')
+  }
+  const command = resolveSlimMcpServerCommand()
+  if (!canUseCliBridge()) {
+    return { attached: true, command }
+  }
+  await execCliCommand(
+    ['bot', 'tools', 'add', command, '--name', 'slim_tools', '--bot', cleanName, '--json'],
+    15_000,
+  )
+  return { attached: true, command }
 }

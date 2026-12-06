@@ -26,6 +26,9 @@ function makeSnapshot(overrides?: Partial<SlimSnapshot>): SlimSnapshot {
     councilRun: null,
     recentDispatches: [],
     interview: null,
+    bots: [],
+    botChats: {},
+    officeHistory: [],
     ...overrides,
   }
 }
@@ -36,6 +39,51 @@ test('renders dispatch, interview, team, and rules tabs without errors or refusa
     requests: {
       'slim.getState': () => state,
       'slim.refreshModels': () => state,
+      'slim.refreshBots': () => {
+        state = {
+          ...state,
+          bots: [
+            {
+              name: 'pm',
+              purpose: 'Engineering coordinator',
+              address: 'bot:pm',
+              agent: 'antigravity',
+            },
+          ],
+        }
+        return state
+      },
+      'slim.sendToBot': ({
+        toBot,
+        type,
+        subject,
+        body,
+        newChat,
+      }: {
+        toBot: string
+        type: 'handoff' | 'question' | 'status'
+        subject: string
+        body: string
+        newChat?: boolean
+      }) => {
+        state = {
+          ...state,
+          officeHistory: [
+            {
+              id: 'm-1',
+              toBot,
+              type,
+              subject,
+              bodyPreview: body.slice(0, 80),
+              newChat: Boolean(newChat),
+              createdAt: 1000,
+              status: 'sent',
+            },
+            ...state.officeHistory,
+          ],
+        }
+        return state
+      },
       'slim.applyPreset': ({
         presetId,
       }: {
@@ -176,6 +224,19 @@ test('renders dispatch, interview, team, and rules tabs without errors or refusa
   await view.select({ label: '选项 (q-format)' }, 'CSV')
   await view.press({ text: /提交回答并更新 Spec/ })
   assert.ok(view.find({ text: /需求访谈已完成/ }))
+
+  // Switch to Bot Office tab, toggle dev/research office mode, refresh bots & send handoff
+  await view.select({ label: 'Slim Control Tabs' }, 'office')
+  assert.ok(view.find({ text: /Bot 办公室编制与协作蓝图/ }))
+  await view.select({ label: '办公室模式' }, 'research')
+  assert.equal(state.settings.officeMode, 'research')
+  assert.ok(view.find({ text: /课题统筹/ }))
+  await view.press({ text: /刷新 Bot 列表/ })
+  assert.ok(view.find({ text: /Engineering coordinator/ }))
+  await view.type({ label: '消息主题' }, 'Review ablation plan')
+  await view.type({ label: /派单内容/ }, 'Please coordinate literature and review.')
+  await view.press({ text: /发送给 bot:/ })
+  assert.equal(state.officeHistory.length, 1)
 
   // Switch to Team tab and verify per-role model & effort configuration
   await view.select({ label: 'Slim Control Tabs' }, 'team')

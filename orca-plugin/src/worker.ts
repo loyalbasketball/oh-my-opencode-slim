@@ -1,16 +1,25 @@
 import type { JsonValue, OrcaWorkerApi } from 'orca/worker'
 import './protocol'
 import {
+  attachSlimToolsToBot,
   canUseCliBridge,
   createWorktreeWithModel,
   launchAgentWithModel,
+  listBotChats,
+  listOrcaBots,
+  openBotChat,
   queryAllModelCatalogs,
   readAgentTranscript,
   sendAgentChatMessage,
+  sendBotMail,
 } from './orca-cli-bridge'
 import {
   type AgentBrand,
+  type BotDispatchRecord,
+  type BotMailType,
+  buildCouncilBotHandoffBody,
   buildCouncilSeatLaunchPrompt,
+  buildInterviewBotHandoffBody,
   buildInterviewFollowupPrompt,
   buildInterviewKickoffPrompt,
   buildRoleLaunchPrompt,
@@ -26,6 +35,8 @@ import {
   type ModelCatalogMap,
   nextPresetId,
   normalizeSettings,
+  type OrcaBotChatSummary,
+  type OrcaBotSummary,
   parseInterviewStateFromText,
   type PresetId,
   resolveCouncilSeatSpec,
@@ -45,7 +56,11 @@ const STORAGE_KEY_COUNCIL = 'slim.councilRun'
 const STORAGE_KEY_DISPATCHES = 'slim.recentDispatches'
 const STORAGE_KEY_INTERVIEW = 'slim.interviewSession'
 const STORAGE_KEY_MODEL_CATALOGS = 'slim.modelCatalogs'
+const STORAGE_KEY_BOTS = 'slim.bots'
+const STORAGE_KEY_BOT_CHATS = 'slim.botChats'
+const STORAGE_KEY_OFFICE_HISTORY = 'slim.officeHistory'
 const MAX_RECENT_DISPATCHES = 8
+const MAX_OFFICE_HISTORY = 12
 
 function toJsonValue<T>(value: T): JsonValue {
   return JSON.parse(JSON.stringify(value)) as JsonValue
@@ -109,6 +124,32 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
           ? stored.antigravity
           : [...DEFAULT_MODEL_CATALOGS.antigravity],
     }
+  }
+
+  async function loadBots(): Promise<OrcaBotSummary[]> {
+    const stored = await orca.storage.get(STORAGE_KEY_BOTS)
+    if (!Array.isArray(stored)) return []
+    return stored as unknown as OrcaBotSummary[]
+  }
+
+  async function loadBotChatsMap(): Promise<Record<string, OrcaBotChatSummary[]>> {
+    const stored = await loadJsonState<Record<string, OrcaBotChatSummary[]>>(
+      STORAGE_KEY_BOT_CHATS,
+    )
+    return stored ?? {}
+  }
+
+  async function loadOfficeHistory(): Promise<BotDispatchRecord[]> {
+    const stored = await orca.storage.get(STORAGE_KEY_OFFICE_HISTORY)
+    if (!Array.isArray(stored)) return []
+    return stored as unknown as BotDispatchRecord[]
+  }
+
+  async function saveOfficeHistory(records: BotDispatchRecord[]): Promise<void> {
+    await orca.storage.set(
+      STORAGE_KEY_OFFICE_HISTORY,
+      toJsonValue(records.slice(0, MAX_OFFICE_HISTORY)),
+    )
   }
 
   async function saveDispatches(records: RoleDispatchRecord[]): Promise<void> {
@@ -213,6 +254,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       councilRun,
       recentDispatches,
       interview,
+      bots,
+      botChats,
+      officeHistory,
     ] = await Promise.all([
       loadSettings(),
       loadModelCatalogs(),
@@ -220,6 +264,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       loadJsonState<CouncilRunState>(STORAGE_KEY_COUNCIL),
       loadDispatches(),
       loadJsonState<InterviewSessionState>(STORAGE_KEY_INTERVIEW),
+      loadBots(),
+      loadBotChatsMap(),
+      loadOfficeHistory(),
     ])
     const agents = workspace ? await listAgents(workspace.workspaceId) : []
     return {
@@ -230,6 +277,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       councilRun,
       recentDispatches,
       interview,
+      bots,
+      botChats,
+      officeHistory,
     }
   }
 
@@ -995,4 +1045,124 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     await saveJsonState(STORAGE_KEY_COUNCIL, null)
     return publishSnapshot()
   })
+
+  async function dispatchMailToBot(params: {
+    toBot: string
+    type: BotMailType
+    subject: string
+    body: string
+    newChat?: boolean
+  }): Promise<SlimSnapshot> {
+    const cleanBot = params.toBot.trim().replace(/^bot:/, '')
+    const cleanSubject = params.subject.trim()
+    const cleanBody = params.body.trim()
+    if (!cleanBot) {
+      throw hostError('invalid_params', 'Target Bot name cannot be empty.')
+    }
+    if (!cleanSubject || !cleanBody) {
+      throw hostError('invalid_params', 'Subject and message body cannot be empty.')
+    }
+
+    const newChat = params.newChat ?? params.type === 'handoff'
+    const now = Date.now()
+    const history = await loadOfficeHistory()
+    try {
+      await sendBotMail({
+        toBot: cleanBot,
+        type: params.type,
+        subject: cleanSubject,
+        body: cleanBody,
+        newChat,
+      })
+      const record: BotDispatchRecord = {
+        id: makeId('botmail'),
+        toBot: cleanBot,
+        type: params.type,
+        subject: cleanSubject,
+        bodyPreview: cleanBody.slice(0, 140),
+        newChat,
+        createdAt: now,
+        status: 'sent',
+      }
+      await saveOfficeHistory([record, ...history])
+      return publishSnapshot()
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error)
+      const record: BotDispatchRecord = {
+        id: makeId('botmail'),
+        toBot: cleanBot,
+        type: params.type,
+        subject: cleanSubject,
+        bodyPreview: cleanBody.slice(0, 140),
+        newChat,
+        createdAt: now,
+        status: 'error',
+        error: errMsg,
+      }
+      await saveOfficeHistory([record, ...history])
+      await publishSnapshot()
+      throw hostError('action_failed', errMsg)
+    }
+  }
+
+  orca.panels.handle('slim.refreshBots', async () => {
+    const bots = await listOrcaBots()
+    await orca.storage.set(STORAGE_KEY_BOTS, toJsonValue(bots))
+    return publishSnapshot()
+  })
+
+  orca.panels.handle('slim.loadBotChats', async ({ botName }) => {
+    const cleanName = botName.trim().replace(/^bot:/, '')
+    if (!cleanName) {
+      throw hostError('invalid_params', 'Bot name cannot be empty.')
+    }
+    const chats = await listBotChats(cleanName)
+    const map = await loadBotChatsMap()
+    map[cleanName] = chats
+    await saveJsonState(STORAGE_KEY_BOT_CHATS, map)
+    return publishSnapshot()
+  })
+
+  orca.panels.handle('slim.openBotChat', async ({ botName, chatId }) => {
+    const opened = await openBotChat(botName, chatId)
+    return { opened }
+  })
+
+  orca.panels.handle('slim.sendToBot', async (input) =>
+    dispatchMailToBot(input),
+  )
+
+  orca.panels.handle('slim.handoffInterviewToBot', async ({ toBot, newChat }) => {
+    const interview = await loadJsonState<InterviewSessionState>(
+      STORAGE_KEY_INTERVIEW,
+    )
+    if (!interview) {
+      throw hostError('unavailable', 'No active Interview session to hand off.')
+    }
+    return dispatchMailToBot({
+      toBot,
+      type: 'handoff',
+      subject: `Spec Handoff: ${interview.title}`,
+      body: buildInterviewBotHandoffBody(interview),
+      newChat: newChat ?? true,
+    })
+  })
+
+  orca.panels.handle('slim.handoffCouncilToBot', async ({ toBot, newChat }) => {
+    const run = await loadJsonState<CouncilRunState>(STORAGE_KEY_COUNCIL)
+    if (!run) {
+      throw hostError('unavailable', 'No active Council run to hand off.')
+    }
+    return dispatchMailToBot({
+      toBot,
+      type: 'handoff',
+      subject: `Council Handoff: ${run.question.slice(0, 60)}`,
+      body: buildCouncilBotHandoffBody(run),
+      newChat: newChat ?? true,
+    })
+  })
+
+  orca.panels.handle('slim.attachSlimToolsToBot', async ({ botName }) =>
+    attachSlimToolsToBot(botName),
+  )
 }

@@ -61,6 +61,7 @@ This fork includes a native **Orca (`>=1.4.276`)** `trusted-worker` plugin in [`
 
 - **Per-Role & Council Model/Effort Routing**: Assign subscription (`codex` / `antigravity`), exact `--model` ID, and `--effort` independently for `Explorer`, `Oracle`, `Fixer`, `Designer`, `Council Synthesizer`, and Council seats, with live discovery via `orca agent models`.
 - **Ported Slim Capabilities**: Parallel `Council` consensus (with Git worktree isolation), `/interview` spec clarification wizard, `Deepwork` / `Verification Planning` / `Simplify` / `Codemap` workflow templates, `agent.prompt.before` hooks, and the `slim_tools` MCP server (`smartfetch` + `slim_codemap_scan`).
+- **Multi-Bot Office (Dev & Research Modes)**: Includes a dedicated `Bot 办公室` tab plus ready-to-use 4-role `SOUL.md` collaboration templates under [`orca-plugin/office-templates/`](orca-plugin/office-templates/) (`dev`: `pm`/`explorer`/`fixer`/`oracle`, `research`: `pi`/`explorer`/`fixer`/`oracle`), live `orca bot` roster/chats, one-click `slim_tools` MCP attachment, and direct Council/Interview handoff to bots.
 - **Setup & End-to-End Project Guide**: Read [**`orca-plugin/README.md`**](orca-plugin/README.md) for installation, dev reload, validation commands, and a full step-by-step project walkthrough.
 
 ### What Users Say

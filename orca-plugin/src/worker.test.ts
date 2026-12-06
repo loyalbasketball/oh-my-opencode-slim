@@ -527,3 +527,125 @@ test('refreshModels caches CLI catalogs and launches roles, council worktrees, a
     await worker.deactivate()
   }
 })
+
+test('bot office RPCs list bots, load/open chats, send mail, hand off interview/council, and attach slim_tools', async () => {
+  const cliCalls: string[][] = []
+  setCliRunnerForTests(async (args) => {
+    cliCalls.push([...args])
+    const [group, sub, third] = args
+    if (group === 'bot' && sub === 'list') {
+      return JSON.stringify({
+        ok: true,
+        result: {
+          bots: [
+            {
+              name: 'pm',
+              purpose: 'Engineering coordinator',
+              address: 'bot:pm',
+              agent: 'antigravity',
+            },
+            {
+              name: 'explorer',
+              purpose: 'Read-only scout',
+              address: 'bot:explorer',
+              agent: 'antigravity',
+            },
+          ],
+        },
+      })
+    }
+    if (group === 'bot' && sub === 'chats' && third === 'open') {
+      return JSON.stringify({ ok: true, result: { opened: true } })
+    }
+    if (group === 'bot' && sub === 'chats') {
+      return JSON.stringify({
+        ok: true,
+        result: {
+          chats: [
+            {
+              id: 'chat:orca_session_id:pm-1',
+              title: 'Sprint planning',
+              lastSaid: 'Ready for handoff.',
+            },
+          ],
+        },
+      })
+    }
+    if (group === 'bot' && sub === 'tools' && third === 'add') {
+      return JSON.stringify({ ok: true, result: { added: true } })
+    }
+    if (group === 'orchestration' && sub === 'send') {
+      return JSON.stringify({ ok: true, result: { delivered: true } })
+    }
+    if (group === 'agent' && sub === 'launch') {
+      return JSON.stringify({
+        ok: true,
+        result: {
+          launch: { outcome: { kind: 'chat', handle: 'orca_session_id:int-1' } },
+        },
+      })
+    }
+    throw new Error(`Unexpected CLI args: ${args.join(' ')}`)
+  })
+
+  const host = createBaseHost({
+    'agent.launch': () => ({ terminalId: 'term-1' }),
+    'workspace.create': () => ({ workspaceId: 'ws-1', terminalId: 'term-wt' }),
+  })
+  const worker = await mountWorker(main, { host })
+  try {
+    const withBots = await worker.request('slim.refreshBots')
+    assert.equal(withBots.bots.length, 2)
+    assert.equal(withBots.bots[0].name, 'pm')
+
+    const withChats = await worker.request('slim.loadBotChats', { botName: 'pm' })
+    assert.equal(withChats.botChats.pm?.length, 1)
+    assert.equal(withChats.botChats.pm?.[0].id, 'chat:orca_session_id:pm-1')
+
+    const opened = await worker.request('slim.openBotChat', {
+      botName: 'pm',
+      chatId: 'chat:orca_session_id:pm-1',
+    })
+    assert.equal(opened.opened, true)
+
+    const sent = await worker.request('slim.sendToBot', {
+      toBot: 'pm',
+      type: 'handoff',
+      subject: 'Kick off auth refactor',
+      body: 'Please coordinate explorer and fixer.',
+      newChat: true,
+    })
+    assert.equal(sent.officeHistory.length, 1)
+    assert.equal(sent.officeHistory[0].toBot, 'pm')
+    assert.equal(sent.officeHistory[0].status, 'sent')
+
+    const sendCall = cliCalls.find(
+      (a) => a[0] === 'orchestration' && a[1] === 'send',
+    )
+    assert.ok(sendCall)
+    assert.ok(sendCall.includes('bot:pm'))
+    assert.ok(sendCall.includes('--chat'))
+    assert.ok(sendCall.includes('new'))
+
+    await worker.request('slim.startInterview', {
+      idea: 'Multi-bot office workflow',
+      agent: 'antigravity',
+    })
+    const handedInterview = await worker.request('slim.handoffInterviewToBot', {
+      toBot: 'pm',
+    })
+    assert.equal(handedInterview.officeHistory.length, 2)
+    assert.match(handedInterview.officeHistory[0].subject, /Spec Handoff/)
+
+    const attached = await worker.request('slim.attachSlimToolsToBot', {
+      botName: 'explorer',
+    })
+    assert.equal(attached.attached, true)
+    assert.match(attached.command, /smartfetch-server\.mjs/)
+
+    assert.deepEqual(worker.refusals, [])
+  } finally {
+    setCliRunnerForTests(null)
+    await worker.deactivate()
+  }
+})
