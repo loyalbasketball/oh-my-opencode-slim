@@ -784,6 +784,67 @@ test('initGovernanceFiles and provisionBotRole scaffold REVIEW.md, PAPER_STATE.m
     assert.match(soulText, /"bot:主管pi"/)
     assert.match(soulText, /REVIEW\.md/)
 
+    // 3. Verify dev mode scaffolds REVIEW.md + PROJECT_STATE.md + RUNBOOK.md and provisions ops role
+    const devWsDir = path.join(tempRoot, 'dev-workspace')
+    const devHost = createBaseHost({
+      'workspace.readContext': {
+        workspaceId: 'ws-dev',
+        branch: 'main',
+        displayName: 'app-repo',
+        terminals: [],
+      },
+      'workspace.list': {
+        workspaces: [
+          {
+            id: 'ws-dev',
+            kind: 'worktree',
+            name: 'app-repo',
+            projectId: 'proj-2',
+            path: devWsDir,
+            branch: 'main',
+            hostId: 'local',
+          },
+        ],
+        truncated: false,
+      },
+    })
+    const devWorker = await mountWorker(main, { host: devHost })
+    try {
+      const devGov = await devWorker.request('slim.initGovernanceFiles', {
+        mode: 'dev',
+        overwrite: false,
+      })
+      assert.equal(devGov.written.length, 3)
+      assert.equal(fs.existsSync(path.join(devWsDir, 'REVIEW.md')), true)
+      assert.equal(fs.existsSync(path.join(devWsDir, 'PROJECT_STATE.md')), true)
+      assert.equal(fs.existsSync(path.join(devWsDir, 'RUNBOOK.md')), true)
+      assert.match(
+        fs.readFileSync(path.join(devWsDir, 'PROJECT_STATE.md'), 'utf8'),
+        /Runnable Verification Matrix/,
+      )
+
+      const opsProv = await devWorker.request('slim.provisionBotRole', {
+        modeId: 'dev',
+        roleBotName: 'ops',
+        targetBotName: 'ops',
+        includeSoul: true,
+        includeSkills: true,
+      })
+      assert.equal(
+        fs.existsSync(
+          path.join(opsProv.botDir, '.agents', 'skills', 'sw-runtime-qa-ops', 'SKILL.md'),
+        ),
+        true,
+      )
+      assert.match(
+        fs.readFileSync(path.join(opsProv.botDir, 'SOUL.md'), 'utf8'),
+        /RUNBOOK\.md/,
+      )
+      assert.deepEqual(devWorker.refusals, [])
+    } finally {
+      await devWorker.deactivate()
+    }
+
     assert.deepEqual(worker.refusals, [])
   } finally {
     setCliRunnerForTests(null)

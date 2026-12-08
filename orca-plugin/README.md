@@ -15,15 +15,16 @@
    - 先澄清需求边界与风险，生成 11 节 Specification Markdown（支持导出 `.md`），定稿后可一键转为 `Council` 审查、`Deepwork` 实现或 `Fixer` 派发。
 4. **工作流预设与规范模板**
    - 预设（Preset）：`dual-balanced`（通用研发）、`research-writing`（科研文献与论文撰写）、`code-review`（异构交叉审校）。
-   - 模板（Workflow）：`Standard`、`Deepwork`（Sketch → Structure → Detail 分阶段工程）、`Verification Planning`（实证验证路径）、**`Algorithm Optimization`（CV/机器人导航四阶段根因诊断→消融优化）**、**`Hunt → Verify`（Anthropic 风格三视角猎错→Verifier 去误报审校）**、`Simplify`（行为等价精简重构）、`Codemap`（项目结构地图）。
-5. **统一多 Bot 办公室、领域专精技能与防篡改治理框架（`v0.4.0`）**（[office-templates/README.md](office-templates/README.md)）
-   - 内置三套办公室模式：**CV & 机器人导航 · IEEE RA-L 办公室（`cv-robotics`，5 工位）**、**软件研发办公室（`dev`，4 工位）**、**通用科研论文办公室（`research`，4 工位）**。
-   - **一键专精部署（`slim.provisionBotRole`）**：自动识别本机中英文 Bot 目录（匹配 `bot.json`），一键写入 7 套 CV/机器人导航/RA-L/双阶段审校自定义 `SKILL.md`、按岗位精准筛选挂载本机 `~/.codex/skills/nature-*` 到 `.agents/skills.json`、注入含双引号真实花名册的 `SOUL.md`，并按需挂载 `slim_tools` MCP。
-   - **对标 Anthropic Verified Review 的四重治理闭环**：
-     1. **只读防篡改 `REVIEW.md` + 单源共享记忆 `PAPER_STATE.md`**（支持一键初始化到当前工作区，严禁代码 Bot 修改 `REVIEW.md`）；
-     2. **双阶段审校（`Hunt → Verify`）**：三视角找错（代码几何逻辑 / 数据泄漏 / RA-L 规范）+ Verifier 二次举证去误报 + `P0/P1/P2` 分级；
-     3. **送审前自检卡口（Layer 1）+ 低/中/高风险分层门禁**（高风险改评测/数据划分/核心公式强制停机等主人审批）；
-     4. **周报踩坑反哺 `REVIEW.md` 闭环** + 面板内置 **4 套一键联动剧本（Playbooks）**（共创创新点、算法优化+审校、续接论文记忆、周报与规则反哺）。
+   - 模板（Workflow）：`Standard`、`Deepwork`（Sketch → Structure → Detail 分阶段工程）、**`Runnable Software Delivery`（从垂直切片编码到本地跑通验收与 RUNBOOK）**、`Verification Planning`（实证验证路径）、**`Algorithm Optimization`（CV/机器人导航四阶段根因诊断→消融优化）**、**`Hunt → Verify`（Anthropic 风格三视角猎错→Verifier 去误报审校）**、`Simplify`（行为等价精简重构）、`Codemap`（项目结构地图）。
+5. **双轨统一多 Bot 框架：软件全生命周期运行 + 科研论文攻坚（`v0.5.0`）**（[office-templates/README.md](office-templates/README.md)）
+   - **软件运行轨道（`dev`，5 工位 + 7 套专属工程技能）**：`pm`（`sw-delivery-director`）→ `explorer`（`sw-codebase-recon`）→ `fixer`（`sw-feature-builder` + `sw-runtime-hardening`）→ `oracle`（`sw-verified-code-review` + `sw-arch-critic`）→ `ops`（`sw-runtime-qa-ops`，负责真实启动跑通验收、维护 `RUNBOOK.md` 与回滚手册）。
+   - **科研攻坚轨道（`cv-robotics` 5 工位 + 7 套科研技能 / `research` 4 工位）**：`PI` → `文献总管` → `执笔者（四阶段实验算法优化 + RA-L LaTeX）` → `审稿人评论家（Hunt→Verify + Reviewer #2）` → `周报助理`。
+   - **一键专精部署（`slim.provisionBotRole`）**：自动识别本机中英文 Bot 目录（匹配 `bot.json`），一键写入对应自定义 `SKILL.md`、按岗位精准挂载本机 `~/.codex/skills/nature-*` 到 `.agents/skills.json`、注入含双引号真实花名册的 `SOUL.md`，并按需挂载 `slim_tools` MCP。
+   - **对标 Anthropic Verified Review 的四重治理闭环 + 双轨一键剧本**：
+     1. 一键写入只读防篡改 `REVIEW.md` + 单源共享记忆（软件模式同时生成 `PROJECT_STATE.md` + `RUNBOOK.md`，科研模式生成 `PAPER_STATE.md`）；
+     2. 双阶段审校（`Hunt → Verify`）：三视角猎错 + Verifier 二次举证去误报 + `P0/P1/P2` 分级；
+     3. 送审前自检卡口（Layer 1）+ 低/中/高风险分层门禁；
+     4. 踩坑反哺 `REVIEW.md` 闭环 + 按模式自动切换的 **8 套一键联动剧本**（4 套软件运行剧本 + 4 套科研攻坚剧本）。
 6. **内置 MCP 服务（`slim_tools`）与生命周期钩子**（[mcp/smartfetch-server.mjs](mcp/smartfetch-server.mjs)）
    - 提供 `smartfetch`（网页抓取清洗转 Markdown / `llms.txt` 探测）与 `slim_codemap_scan`（项目目录与行数快速扫描）。
    - 注册 `agent.prompt.before` 钩子：命中“共识 / 圆桌 / 多模型 / @council / consensus”等触发词时自动附带双订阅会诊指引（忽略代码块与斜杠命令），并可选注入 Slim 验收提醒。
@@ -128,13 +129,14 @@ orca-plugin/
 ├── orca-plugin.json          # 插件清单、面板/命令/钩子/MCP/配置声明
 ├── tsconfig.json             # 继承 .orca/types/tsconfig.json
 ├── README.md                 # 本使用文档
-├── office-templates/         # 多 Bot 办公室模板（cv-robotics/ 5 工位+7 技能、dev/、research/、governance/）
+├── office-templates/         # 双轨办公室模板（dev/ 5 工位+7 软件技能、cv-robotics/ 5 工位+7 科研技能、research/、governance/）
 ├── mcp/
 │   ├── smartfetch-server.mjs # 内置 slim_tools MCP Server (smartfetch + slim_codemap_scan)
 │   └── smartfetch-server.test.mjs
 └── src/
-    ├── office-framework.ts   # CV/导航 RA-L 5 工位编制、7 份专精 SKILL、REVIEW.md/PAPER_STATE.md 与联动剧本
-    ├── slim-domain.ts        # 角色 Prompt、预设、工作流模板（含 AlgoOpt/Hunt→Verify）、Hooks 与模型目录
+    ├── sw-office-framework.ts # 软件全生命周期运行框架（5 工位、7 工程技能、PROJECT_STATE/RUNBOOK、4 软件剧本）
+    ├── office-framework.ts   # CV/导航 RA-L 5 工位科研框架（7 科研技能、REVIEW.md/PAPER_STATE.md、4 科研剧本）
+    ├── slim-domain.ts        # 角色 Prompt、预设、工作流模板（含 Runnable/AlgoOpt/Hunt→Verify）、Hooks 与模型目录
     ├── orca-cli-bridge.ts    # orca.exe CLI 桥接、本机 Bot 专精一键部署与工作区治理初始化
     ├── protocol.ts           # Panel ↔ Worker RPC 类型协议
     ├── worker.ts             # 插件后台 Worker（调度、Council、访谈状态机与事件监听）

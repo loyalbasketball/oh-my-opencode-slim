@@ -1,6 +1,6 @@
-# Orca Multi-Bot Office `SOUL.md`、专精技能与审校治理模板集 (`v0.4.0`)
+# Orca Multi-Bot Office 双轨完整框架模板集 (`v0.5.0`)
 
-本目录与插件 **「Bot 办公室」** 标签页完全同步，提供 **三套多 Bot 办公室模板 + 7 套领域专精 `SKILL.md` + 防篡改 `REVIEW.md` / 共享记忆 `PAPER_STATE.md` 治理模板**，均支持在插件面板内 **一键部署到本机 Bot** 与 **一键写入工作区**。
+本目录与插件 **「Bot 办公室」** 标签页完全同步，提供 **「软件工程全生命周期运行框架（5 工位 + 7 技能）」+「CV/机器人导航 IEEE RA-L 科研框架（5 工位 + 7 技能）」+「通用科研框架（4 工位）」**，以及防篡改 `REVIEW.md`、共享记忆 `PROJECT_STATE.md` / `PAPER_STATE.md` 与 `RUNBOOK.md` 治理模板，均支持在插件面板内 **一键部署到本机 Bot** 与 **一键写入工作区**。
 
 ---
 
@@ -16,19 +16,26 @@
 - **7 份专属领域 `SKILL.md`**（位于 `cv-robotics/skills/`）：
   - `ral-research-director`、`cv-nav-literature-scout`、`cv-nav-algo-optimizer`、`ral-latex-manuscript`、`verified-code-exp-review`、`ral-reviewer-critic`、`cv-nav-weekly-digest`
 
-## 模式二：软件研发办公室（`dev/`，4 工位）
-协作链路：`你 → pm（拆解派单/风险把关）→ explorer（只读摸底）→ fixer（编码+冒烟自检）→ oracle（Hunt→Verify 去误报审查）→ pm（汇总交付）`
+## 模式二：软件工程全生命周期运行办公室（`dev/`，5 工位，推荐软件项目）
+协作链路：`你 → PM（MVP切片/风险门禁）→ Explorer（仓库/拓扑摸底）→ Fixer（垂直切片编码+自检）→ Oracle（Hunt→Verify 安全/逻辑审校）→ Ops-QA（真实启动跑通验收 + RUNBOOK + 反哺 REVIEW.md）`
 
-- [dev/pm.SOUL.md](dev/pm.SOUL.md)、[dev/explorer.SOUL.md](dev/explorer.SOUL.md)、[dev/fixer.SOUL.md](dev/fixer.SOUL.md)、[dev/oracle.SOUL.md](dev/oracle.SOUL.md)
+- **5 份岗位 `SOUL.md`**：
+  - [dev/pm.SOUL.md](dev/pm.SOUL.md) — 研发主管 / 交付总控（`sw-delivery-director`）
+  - [dev/explorer.SOUL.md](dev/explorer.SOUL.md) — 代码库调研与拓扑测绘官（`sw-codebase-recon` + `slim_tools` MCP）
+  - [dev/fixer.SOUL.md](dev/fixer.SOUL.md) — 主程 / 全栈实现与可运行加固工程师（`sw-feature-builder` + `sw-runtime-hardening`）
+  - [dev/oracle.SOUL.md](dev/oracle.SOUL.md) — 架构师 / 双阶段安全与逻辑审校官（`sw-verified-code-review` + `sw-arch-critic` + `slim_tools` MCP）
+  - [dev/ops.SOUL.md](dev/ops.SOUL.md) — 运行验收 / QA 与发布运维官（`sw-runtime-qa-ops`）
+- **7 份专属软件工程 `SKILL.md`**（位于 `dev/skills/`）：
+  - `sw-delivery-director`、`sw-codebase-recon`、`sw-feature-builder`、`sw-runtime-hardening`、`sw-verified-code-review`、`sw-arch-critic`、`sw-runtime-qa-ops`
 
 ## 模式三：通用科研论文办公室（`research/`，4 工位）
 协作链路：`你 → pi（课题统筹/风险把关）→ explorer（文献/基线调研）→ fixer（实验脚本 & LaTeX 执笔 + 自检）→ oracle（Hunt→Verify & Reviewer #2 审稿）→ pi（定稿汇总）`
 
 - [research/pi.SOUL.md](research/pi.SOUL.md)、[research/explorer.SOUL.md](research/explorer.SOUL.md)、[research/fixer.SOUL.md](research/fixer.SOUL.md)、[research/oracle.SOUL.md](research/oracle.SOUL.md)
 
-## 治理与共享记忆模板（`governance/`）
-- [governance/REVIEW.md](governance/REVIEW.md) — 对标 Anthropic Verified Review 的**防篡改审校宪章**（仅主人可改，含 `P0/P1` 红线、降噪清单、低/中/高风险门禁、踩坑反哺日志）。
-- [governance/PAPER_STATE.md](governance/PAPER_STATE.md) — 单源共享科研记忆档案（各 Bot 的 `MEMORY.md` 仅放指向它的路径指针，避免多 Bot 记忆漂移）。
+## 治理、共享记忆与运行手册模板（`governance/`）
+- **科研轨道**：[governance/REVIEW.md](governance/REVIEW.md)（防篡改科研审校宪章）、[governance/PAPER_STATE.md](governance/PAPER_STATE.md)（单源共享科研记忆）。
+- **软件运行轨道**：[governance/dev/REVIEW.md](governance/dev/REVIEW.md)（防篡改软件安全/逻辑审校宪章）、[governance/dev/PROJECT_STATE.md](governance/dev/PROJECT_STATE.md)（可运行校验矩阵与接口契约）、[governance/dev/RUNBOOK.md](governance/dev/RUNBOOK.md)（构建/启动/冒烟验收/快速回滚手册）。
 
 ---
 

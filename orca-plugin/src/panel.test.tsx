@@ -248,13 +248,22 @@ test('renders dispatch, interview, team, and rules tabs without errors or refusa
   await view.press({ text: /提交回答并更新 Spec/ })
   assert.ok(view.find({ text: /需求访谈已完成/ }))
 
-  // Switch to Bot Office tab, verify cv-robotics mode, governance init, playbook fill & send handoff
+  // Switch to Bot Office tab, verify cv-robotics & dev dual-track frameworks, playbooks & send handoff
   await view.select({ label: 'Slim Control Tabs' }, 'office')
   assert.ok(view.find({ text: /Bot 办公室编制与专精框架/ }))
   assert.ok(view.find({ text: /cv-nav-algo-optimizer/ }))
   assert.ok(view.find({ text: /verified-code-exp-review/ }))
   await view.press({ text: /一键写入 REVIEW\.md/ })
   assert.ok(view.find({ text: /已写入 2 个治理/ }))
+
+  // Switch to Full-Lifecycle Software Dev & Ops mode and verify software skills, RUNBOOK & playbooks
+  await view.select({ label: '办公室模式' }, 'dev')
+  assert.equal(state.settings.officeMode, 'dev')
+  assert.ok(view.find({ text: /sw-feature-builder/ }))
+  assert.ok(view.find({ text: /sw-runtime-qa-ops/ }))
+  assert.ok(view.find({ text: /导出 RUNBOOK\.md/ }))
+  assert.ok(view.find({ text: /从 0 到可运行 MVP/ }))
+
   await view.select({ label: '办公室模式' }, 'research')
   assert.equal(state.settings.officeMode, 'research')
   assert.ok(view.find({ text: /课题统筹/ }))

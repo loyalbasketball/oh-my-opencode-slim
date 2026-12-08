@@ -49,8 +49,8 @@ oh-my-opencode-slim 是一个用于 OpenCode 的智能体编排插件。它内�
 本仓库在 [`orca-plugin/`](orca-plugin/) 目录额外提供面向 **Orca (`>=1.4.276`)** 的原生 GUI 插件 **Oh My Slim (Dual-Sub)**，专为 **Codex (GPT) + Antigravity (Gemini)** 双订阅协同打造：
 
 - **精确到模型与推理深度的角色分工**：支持为 `Explorer`、`Oracle`、`Fixer`、`Designer`、`Council Synthesizer` 及 Council 双席位分别指定订阅、模型 ID（如 `gpt-6.2-sol`、`gpt-6.2-astra`、`gemini-4-hydrogen` 等）与 `effort`。
-- **完整工作流移植**：内置 `Council` 双模型并行会诊与裁决、`/interview` 多轮需求澄清与 11 节 Spec 导出、`Deepwork` / `Verification Planning` / `Algorithm Optimization (CV/Nav)` / `Hunt → Verify` / `Simplify` / `Codemap` 模板、`agent.prompt.before` 自动引导钩子，以及 `slim_tools` MCP（`smartfetch` + `slim_codemap_scan`）。
-- **统一多 Bot 办公室与 Verified Review 治理框架（`v0.4.0`）**：内置「Bot 办公室」标签页与 [`orca-plugin/office-templates/`](orca-plugin/office-templates/) 三套办公室模式（含 **CV & 机器人导航 · IEEE RA-L 5 工位** + 7 套专精技能、`dev`、`research`），支持**一键部署技能/`nature-*` 挂载/`SOUL.md` 到本机 Bot**、**一键初始化防篡改 `REVIEW.md` 与共享记忆 `PAPER_STATE.md`**、风险分层门禁与 4 套一键科研联动剧本。
+- **完整工作流移植**：内置 `Council` 双模型并行会诊与裁决、`/interview` 多轮需求澄清与 11 节 Spec 导出、`Deepwork` / `Runnable Software Delivery` / `Verification Planning` / `Algorithm Optimization (CV/Nav)` / `Hunt → Verify` / `Simplify` / `Codemap` 模板、`agent.prompt.before` 自动引导钩子，以及 `slim_tools` MCP（`smartfetch` + `slim_codemap_scan`）。
+- **双轨统一多 Bot 办公室与 Verified Review 治理框架（`v0.5.0`）**：内置「Bot 办公室」标签页与 [`orca-plugin/office-templates/`](orca-plugin/office-templates/) 双轨完整 5 工位框架（**软件工程全生命周期运行框架 `dev`：7 套编码/加固/审校/QA-Ops 技能 + `RUNBOOK.md`** 与 **CV/机器人导航 IEEE RA-L 科研框架 `cv-robotics`：7 套科研/优化/审稿技能 + `PAPER_STATE.md`**），支持**一键部署技能与 `SOUL.md` 到本机 Bot**、**一键初始化防篡改 `REVIEW.md` 与运行/记忆档案**，以及按模式切换的 8 套一键联动剧本。
 - **快速使用与完整教程**：详见 [**Orca 插件完整使用说明与实战项目教程 (`orca-plugin/README.md`)**](orca-plugin/README.md)（包含本地加载、更新方法，以及“假设完成一个项目从第 0 步到第 5 步的完整步骤”）。
 
 ### OpenAI GPT-6

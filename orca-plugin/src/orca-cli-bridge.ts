@@ -9,6 +9,10 @@ import {
   buildSharedMemoryTemplate,
 } from './office-framework'
 import {
+  buildDevProjectStateTemplate,
+  buildDevRunbookTemplate,
+} from './sw-office-framework'
+import {
   type AgentBrand,
   type BotMailType,
   DEFAULT_MODEL_CATALOGS,
@@ -878,13 +882,26 @@ export function initWorkspaceGovernanceFiles(params: {
     written.push(reviewPath)
   }
 
-  const memorySpec = buildSharedMemoryTemplate(params.modeId)
+  const memorySpec =
+    params.modeId === 'dev'
+      ? { fileName: 'PROJECT_STATE.md', content: buildDevProjectStateTemplate() }
+      : buildSharedMemoryTemplate(params.modeId)
   const memoryPath = path.join(targetDir, memorySpec.fileName)
   if (!overwrite && fs.existsSync(memoryPath)) {
     skipped.push(memoryPath)
   } else {
     fs.writeFileSync(memoryPath, memorySpec.content, 'utf8')
     written.push(memoryPath)
+  }
+
+  if (params.modeId === 'dev') {
+    const runbookPath = path.join(targetDir, 'RUNBOOK.md')
+    if (!overwrite && fs.existsSync(runbookPath)) {
+      skipped.push(runbookPath)
+    } else {
+      fs.writeFileSync(runbookPath, buildDevRunbookTemplate(), 'utf8')
+      written.push(runbookPath)
+    }
   }
 
   return { targetDir, written, skipped }

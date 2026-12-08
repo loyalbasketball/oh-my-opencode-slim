@@ -42,6 +42,11 @@ import {
   type OfficePlaybookTemplate,
 } from './office-framework'
 import {
+  buildDevProjectStateTemplate,
+  buildDevRunbookTemplate,
+  DEV_OFFICE_PLAYBOOKS,
+} from './sw-office-framework'
+import {
   type AgentBrand,
   type BotMailType,
   type ConfigurableRoleKey,
@@ -1483,7 +1488,13 @@ function renderOfficeTab(
   const newChat = read(botNewChatAtom)
   const bindings = read(roleBotBindingsAtom)
   const reviewCharter = buildReviewCharterTemplate(officeMode)
-  const sharedMemory = buildSharedMemoryTemplate(officeMode)
+  const sharedMemory =
+    officeMode === 'dev'
+      ? { fileName: 'PROJECT_STATE.md', content: buildDevProjectStateTemplate() }
+      : buildSharedMemoryTemplate(officeMode)
+  const devRunbook = officeMode === 'dev' ? buildDevRunbookTemplate() : null
+  const activePlaybooks =
+    officeMode === 'dev' ? DEV_OFFICE_PLAYBOOKS : OFFICE_PLAYBOOKS
 
   return (
     <Stack gap="md">
@@ -1632,8 +1643,16 @@ function renderOfficeTab(
       </Card>
 
       <Card
-        title="项目治理与共享记忆（REVIEW.md + 共享档案）"
-        description="对标 Anthropic Verified Review 架构：只读防篡改 REVIEW.md（低/中/高风险门禁 + P0/P1 红线 + 踩坑反哺）搭配单源共享记忆文件，避免多 Bot 记忆漂移"
+        title={
+          officeMode === 'dev'
+            ? '项目治理、共享记忆与运行手册（REVIEW.md + PROJECT_STATE.md + RUNBOOK.md）'
+            : '项目治理与共享记忆（REVIEW.md + 共享档案）'
+        }
+        description={
+          officeMode === 'dev'
+            ? '对标 Anthropic Verified Review + 可运行软件交付：只读防篡改 REVIEW.md（风险门禁 + P0/P1 安全与正确性红线）搭配 PROJECT_STATE.md（可运行校验矩阵）与 RUNBOOK.md（启动/冒烟/回滚手册）'
+            : '对标 Anthropic Verified Review 架构：只读防篡改 REVIEW.md（低/中/高风险门禁 + P0/P1 红线 + 踩坑反哺）搭配单源共享记忆文件，避免多 Bot 记忆漂移'
+        }
       >
         <Stack gap="sm">
           <Row gap="xs" wrap>
@@ -1644,7 +1663,9 @@ function renderOfficeTab(
               disabled={busy || !snapshot.workspace?.path}
               onPress={() => void handleInitGovernanceFiles(officeMode, false)}
             >
-              {`一键写入 REVIEW.md 与 ${sharedMemory.fileName}`}
+              {officeMode === 'dev'
+                ? '一键写入 REVIEW.md + PROJECT_STATE.md + RUNBOOK.md'
+                : `一键写入 REVIEW.md 与 ${sharedMemory.fileName}`}
             </Button>
             <Button
               variant="outline"
@@ -1671,9 +1692,22 @@ function renderOfficeTab(
             >
               {`导出 ${sharedMemory.fileName}`}
             </Button>
+            {devRunbook ? (
+              <Button
+                variant="outline"
+                size="xs"
+                icon="download"
+                disabled={busy}
+                onPress={() =>
+                  void handleExportGovernanceFile('RUNBOOK.md', devRunbook)
+                }
+              >
+                导出 RUNBOOK.md
+              </Button>
+            ) : null}
           </Row>
           <Text muted size="xs">
-            安全写入策略：默认不覆盖已存在的 REVIEW.md 或 {sharedMemory.fileName}；建议在各 Bot 的 MEMORY.md 仅保留指向 {sharedMemory.fileName} 的路径指针。
+            安全写入策略：默认不覆盖已存在的治理或记忆文件；建议在各 Bot 的 MEMORY.md 仅保留指向 {sharedMemory.fileName} 的路径指针。
           </Text>
           <Collapsible title="预览当前模式 REVIEW.md 审校宪章" defaultOpen={false}>
             <CodeView
@@ -1694,6 +1728,16 @@ function renderOfficeTab(
               label={sharedMemory.fileName}
             />
           </Collapsible>
+          {devRunbook ? (
+            <Collapsible title="预览 RUNBOOK.md 启动/验收/回滚手册" defaultOpen={false}>
+              <CodeView
+                code={devRunbook}
+                wrap
+                maxHeight="sm"
+                label="RUNBOOK.md"
+              />
+            </Collapsible>
+          ) : null}
         </Stack>
       </Card>
 
@@ -1807,16 +1851,18 @@ function renderOfficeTab(
 
       <Card
         title="向办公室 Bot 派单 / 提问"
-        description="底层调用 orca orchestration send --to &quot;bot:<name>&quot;，支持一键填入科研联动剧本"
+        description="底层调用 orca orchestration send --to &quot;bot:<name>&quot;，支持按当前模式一键填入软件或科研联动剧本"
       >
         <Stack gap="sm">
           <Box border padding="sm" radius="md" background="muted">
             <Stack gap="xs">
               <Text weight="semibold" size="xs">
-                一键填入联动剧本 (Playbooks)
+                {officeMode === 'dev'
+                  ? '一键填入软件运行联动剧本 (Dev & Ops Playbooks)'
+                  : '一键填入科研联动剧本 (Research Playbooks)'}
               </Text>
               <Row gap="xs" wrap>
-                {OFFICE_PLAYBOOKS.map((playbook) => (
+                {activePlaybooks.map((playbook) => (
                   <Button
                     key={playbook.id}
                     variant="outline"

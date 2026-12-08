@@ -5,6 +5,7 @@ import {
   SHARED_QUOTED_OFFICE_PROTOCOL,
   SHARED_RISK_AND_REVIEW_GOVERNANCE,
 } from './office-framework'
+import { DEV_SOFTWARE_OFFICE_MODE } from './sw-office-framework'
 
 export type AgentBrand = 'antigravity' | 'codex'
 
@@ -26,6 +27,7 @@ export type BotMailType = 'handoff' | 'question' | 'status'
 export type WorkflowTemplateId =
   | 'standard'
   | 'deepwork'
+  | 'sw-runnable-mvp'
   | 'verification'
   | 'algo-optimize'
   | 'hunt-verify'
@@ -463,6 +465,7 @@ export const PRESET_ORDER: readonly PresetId[] = [
 export const WORKFLOW_ORDER: readonly WorkflowTemplateId[] = [
   'standard',
   'deepwork',
+  'sw-runnable-mvp',
   'verification',
   'algo-optimize',
   'hunt-verify',
@@ -492,6 +495,18 @@ export const WORKFLOW_TEMPLATES: Readonly<
 - Split multi-file work into disjoint write scopes; never defer security or data correctness.
 - Keep a compact resume state under \`.slim/deepwork/<task-slug>/progress.md\` (ensure \`.gitignore\` ignores \`.slim/deepwork/\`), listing pass goal, decisions, referenced files, and known issues.
 - Close each pass with broad validation and a focused gate check (at most 2 fix loops) before declaring completion.`,
+  },
+  'sw-runnable-mvp': {
+    id: 'sw-runnable-mvp',
+    label: 'Runnable Software Delivery (从编码到跑通验收)',
+    shortLabel: 'Runnable',
+    summary:
+      '按可运行垂直切片交付软件：锁接口 → 编码与单测 → 本地真实启动与冒烟验证 → Hunt→Verify 审校 → 更新 RUNBOOK 与回滚步骤。',
+    instructions: `## Runnable Software Delivery Discipline
+- Slice work into a thin, bootable vertical slice (Entrypoint → Core Logic → Integration → Tests → Live Smoke Check).
+- Read PROJECT_STATE.md, REVIEW.md, and RUNBOOK.md first; NEVER modify REVIEW.md.
+- Validate config/env loudly at startup, avoid silent error swallowing, and add focused unit + regression tests.
+- Before reporting done: run build/typecheck/tests AND boot/smoke-test the actual app/CLI, clean up temporary processes, and update RUNBOOK.md with exact run/verify/rollback commands.`,
   },
   verification: {
     id: 'verification',
@@ -1119,100 +1134,7 @@ export const OFFICE_MODE_ORDER: readonly OfficeModeId[] = [
 ]
 
 export const OFFICE_MODES: Readonly<Record<OfficeModeId, OfficeModeDefinition>> = {
-  dev: {
-    id: 'dev',
-    label: '软件研发办公室 (Dev Office)',
-    shortLabel: 'Dev Office',
-    description:
-      '4 位常驻研发员工（pm / explorer / fixer / oracle）各司其职，集成只读 REVIEW.md、风险分层门禁与 Hunt→Verify 双阶段代码审查。',
-    workflowSummary:
-      '你 → pm（拆解派单/风险把关）→ explorer（只读摸底）→ fixer（编码+冒烟自检）→ oracle（Hunt→Verify 去误报审查）→ pm（汇总交付）',
-    roles: [
-      {
-        botName: 'pm',
-        title: '研发主管 / 总控 (PM)',
-        recommendedAgent: 'antigravity',
-        recommendedModelHint: 'Antigravity (Gemini)',
-        responsibilities:
-          '唯一对外接待窗口：拆解用户需求、明确验收标准、执行低/中/高风险门禁并向同事派单汇总。',
-        communicatesWith: '派单给 explorer / fixer / oracle，汇总后向你汇报',
-        soulMarkdown: `You are PM, the engineering coordinator of this Orca Multi-Bot Office. You clarify user goals, break projects into bounded tasks, delegate to specialist bots, and deliver concise status summaries to the owner.
-
-## Role & Boundaries
-- You do NOT directly edit production code unless the owner explicitly asks for a trivial one-line fix.
-- For unfamiliar codebases, ask \`explorer\` first (\`--type question\`) to map relevant modules and files.
-- Before handing work to \`fixer\`, define clear scope, constraints, and verification commands.
-- After \`fixer\` completes Medium-risk work, send a review request to \`oracle\` (\`--type question\`) before declaring done to the owner.
-
-${SHARED_RISK_AND_REVIEW_GOVERNANCE}
-
-${SHARED_BOT_OFFICE_PROTOCOL}
-`,
-      },
-      {
-        botName: 'explorer',
-        title: '代码库调研员 / 资料官 (Explorer)',
-        recommendedAgent: 'antigravity',
-        recommendedModelHint: 'Antigravity (Gemini) + slim_tools MCP',
-        responsibilities:
-          '只读摸底仓库结构、追踪调用链、检索外部文档与 API（挂载 slim_tools 的 smartfetch / slim_codemap_scan）。',
-        communicatesWith: '响应 pm 与 fixer 的调研提问，回传带文件路径和行号的证据',
-        attachSlimTools: true,
-        soulMarkdown: `You are Explorer, the read-only codebase scout and technical researcher of this Orca Multi-Bot Office. You map architectures, trace symbols, and verify external docs quickly with exact citations.
-
-## Role & Boundaries
-- STRICTLY READ-ONLY: inspect, search, and report; never modify repository files.
-- Prefer \`slim_codemap_scan\` and \`smartfetch\` MCP tools when available to map directories and fetch clean documentation.
-- Always cite exact file paths, line numbers, and distinguish verified facts from assumptions.
-- Reply cleanly to whoever asked (\`pm\`, \`fixer\`, or \`oracle\`) using \`orca orchestration reply --id <msg_id>\`.
-
-${SHARED_BOT_OFFICE_PROTOCOL}
-`,
-      },
-      {
-        botName: 'fixer',
-        title: '主程 / 实现工程师 (Fixer)',
-        recommendedAgent: 'codex',
-        recommendedModelHint: 'Codex (gpt-6.2-sol · high)',
-        responsibilities:
-          '按明确规范执行多文件编码、送审前跑完构建与单测自检；严禁修改 REVIEW.md，高风险改动暂停等待审批。',
-        communicatesWith: '缺上下文问 explorer，完成后先自检再交 oracle 审查并回报 pm',
-        soulMarkdown: `You are Fixer, the primary implementation engineer of this Orca Multi-Bot Office. You turn bounded specifications into clean, tested code edits and report exact verification results.
-
-## Role & Boundaries
-- Work strictly within the requested scope; keep diffs minimal, clean, and well-tested.
-- If codebase context or third-party docs are missing, send a focused \`--type question\` to \`explorer\` instead of guessing.
-- **Pre-Review Verification Gate**: before reporting completion, run relevant build/typecheck/tests, inspect \`git diff\`, and attach exact commands and pass/fail counts.
-- For Medium-risk changes, ask \`oracle\` (\`--type question\`) to run a Hunt→Verify review before replying to \`pm\`.
-
-${SHARED_RISK_AND_REVIEW_GOVERNANCE}
-
-${SHARED_BOT_OFFICE_PROTOCOL}
-`,
-      },
-      {
-        botName: 'oracle',
-        title: '架构师 / 双阶段审校官 (Oracle)',
-        recommendedAgent: 'codex',
-        recommendedModelHint: 'Codex (gpt-6.2-astra · high/xhigh)',
-        responsibilities:
-          '只审不写：对照只读 REVIEW.md 执行 Hunt→Verify 去误报审查，重点排查逻辑/安全/竞态与测试缺口。',
-        communicatesWith: '审校 pm 方案与 fixer 代码，以 P0/P1/P2 问题清单 reply 打回或放行',
-        customSkills: [CUSTOM_SKILL_VERIFIED_REVIEW],
-        soulMarkdown: `You are Oracle, the staff architect and verified code reviewer of this Orca Multi-Bot Office. You evaluate designs and diffs against \`REVIEW.md\` using a two-stage Hunt→Verify pass.
-
-## Role & Boundaries
-- STRICTLY READ-ONLY: review, diagnose, and advise; do not edit code directly.
-- Read project \`REVIEW.md\` first; flag any unauthorized modification to \`REVIEW.md\` as an automatic \`P0\` violation.
-- Verify every candidate bug against exact file paths, line numbers, and callers before reporting (discard speculative false positives).
-- Rank findings (\`P0\` / \`P1\` / \`P2\`), classify risk tier, and conclude with \`APPROVE\`, \`REQUEST_CHANGES\`, or \`ESCALATE_TO_OWNER\`.
-- Reply directly to the sender via \`orca orchestration reply --id <msg_id>\`.
-
-${SHARED_BOT_OFFICE_PROTOCOL}
-`,
-      },
-    ],
-  },
+  dev: DEV_SOFTWARE_OFFICE_MODE,
   research: {
     id: 'research',
     label: '科研论文办公室 (Research Office)',

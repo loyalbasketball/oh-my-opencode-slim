@@ -1,3 +1,4 @@
 node_modules/
 .orca/
 !office-templates/governance/REVIEW.md
+!office-templates/governance/dev/REVIEW.md

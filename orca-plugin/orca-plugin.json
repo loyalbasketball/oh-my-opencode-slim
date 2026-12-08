@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "slim-council",
   "name": "Oh My Slim (Dual-Sub)",
-  "version": "0.4.0",
-  "description": "Unified Dual-Subscription & Multi-Bot Framework for Orca: specialist roles, per-role model/effort selection, Council consensus, Interview wizard, Multi-Bot Office (Dev / Research / CV & Robotics RA-L), 1-click domain skill provisioning, tamper-resistant REVIEW.md, Hunt-Verify review, and smartfetch MCP.",
+  "version": "0.5.0",
+  "description": "Dual-Track Multi-Bot Framework for Orca (Runnable Software Dev & Ops + Academic CV/Robotics RA-L Research): per-role model/effort routing, Council consensus, Interview wizard, 5-role offices with 14 built-in domain skills, 1-click provisioning, Hunt-Verify review, tamper-resistant REVIEW.md, RUNBOOK/PAPER_STATE scaffolding, and smartfetch MCP.",
   "author": {
     "name": "loyalbasketball",
     "url": "https://github.com/loyalbasketball/oh-my-opencode-slim"
@@ -255,7 +255,7 @@
         "default": "cv-robotics",
         "enum": ["dev", "research", "cv-robotics"],
         "enumLabels": [
-          "软件研发办公室 (Dev Office)",
+          "软件工程全生命周期运行办公室 (Dev & Ops · 5 工位)",
           "科研论文办公室 (Research Office)",
           "CV & 机器人导航 · IEEE RA-L 办公室 (5 工位)"
         ]
