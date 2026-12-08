@@ -4,10 +4,12 @@ import {
   attachSlimToolsToBot,
   canUseCliBridge,
   createWorktreeWithModel,
+  initWorkspaceGovernanceFiles,
   launchAgentWithModel,
   listBotChats,
   listOrcaBots,
   openBotChat,
+  provisionBotRoleFiles,
   queryAllModelCatalogs,
   readAgentTranscript,
   sendAgentChatMessage,
@@ -35,6 +37,7 @@ import {
   type ModelCatalogMap,
   nextPresetId,
   normalizeSettings,
+  OFFICE_MODES,
   type OrcaBotChatSummary,
   type OrcaBotSummary,
   parseInterviewStateFromText,
@@ -1165,4 +1168,65 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   orca.panels.handle('slim.attachSlimToolsToBot', async ({ botName }) =>
     attachSlimToolsToBot(botName),
   )
+
+  orca.panels.handle('slim.initGovernanceFiles', async ({ mode, overwrite }) => {
+    const settings = await loadSettings()
+    const workspace = await requireWorkspace()
+    if (!workspace.path) {
+      throw hostError(
+        'unavailable',
+        'Active workspace does not expose a local filesystem path.',
+      )
+    }
+    const modeId = mode ?? settings.officeMode
+    const result = initWorkspaceGovernanceFiles({
+      workspacePath: workspace.path,
+      modeId,
+      overwrite,
+    })
+    await notify(
+      'Oh My Slim 治理文件已就绪',
+      result.written.length > 0
+        ? `已写入 ${result.written.length} 个文件到工作区（跳过已有 ${result.skipped.length} 个）。`
+        : 'REVIEW.md 与共享记忆文件均已存在，未覆盖。',
+    )
+    return result
+  })
+
+  orca.panels.handle('slim.provisionBotRole', async (input) => {
+    const officeDef = OFFICE_MODES[input.modeId]
+    if (!officeDef) {
+      throw hostError('invalid_params', `Unknown office mode: ${input.modeId}`)
+    }
+    const role = officeDef.roles.find((r) => r.botName === input.roleBotName)
+    if (!role) {
+      throw hostError(
+        'invalid_params',
+        `Unknown role "${input.roleBotName}" in mode "${input.modeId}".`,
+      )
+    }
+    let bots = await loadBots()
+    if (bots.length === 0 && canUseCliBridge()) {
+      try {
+        bots = await listOrcaBots()
+        await orca.storage.set(STORAGE_KEY_BOTS, toJsonValue(bots))
+      } catch {
+        bots = []
+      }
+    }
+    const result = await provisionBotRoleFiles({
+      role,
+      targetBotName: input.targetBotName,
+      bots,
+      includeSoul: input.includeSoul,
+      includeSkills: input.includeSkills,
+      mountNatureSkills: input.mountNatureSkills,
+      attachSlimTools: input.attachSlimTools,
+    })
+    await notify(
+      'Oh My Slim Bot 专精部署完成',
+      `已为 ${result.botName} 写入 ${result.writtenFiles.length} 个文件（挂载 ${result.mountedNatureSkills.length} 个 nature-* 技能）。`,
+    )
+    return result
+  })
 }

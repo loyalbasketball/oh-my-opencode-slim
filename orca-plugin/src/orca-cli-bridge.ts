@@ -1,7 +1,13 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  buildReviewCharterTemplate,
+  buildRosteredSoulMarkdown,
+  buildSharedMemoryTemplate,
+} from './office-framework'
 import {
   type AgentBrand,
   type BotMailType,
@@ -9,8 +15,11 @@ import {
   type EffortOption,
   type ModelCatalogEntry,
   type ModelCatalogMap,
+  type OfficeModeId,
+  type OfficeRoleTemplate,
   type OrcaBotChatSummary,
   type OrcaBotSummary,
+  sanitizeSlug,
   type WorkspaceSummary,
 } from './slim-domain'
 
@@ -27,9 +36,16 @@ interface NodeProcessLike {
 }
 
 let customCliRunner: CliRunner | null = null
+let customFsRoots: { botsRoot?: string; codexSkillsRoot?: string } | null = null
 
 export function setCliRunnerForTests(runner: CliRunner | null): void {
   customCliRunner = runner
+}
+
+export function setProvisionPathsForTests(
+  roots: { botsRoot?: string; codexSkillsRoot?: string } | null,
+): void {
+  customFsRoots = roots
 }
 
 export function hasCustomCliRunner(): boolean {
@@ -676,4 +692,200 @@ export async function attachSlimToolsToBot(
     15_000,
   )
   return { attached: true, command }
+}
+
+function getBotsRootDir(): string {
+  return customFsRoots?.botsRoot ?? path.join(os.homedir(), '.orca', 'bots')
+}
+
+function getCodexSkillsRootDir(): string {
+  return customFsRoots?.codexSkillsRoot ?? path.join(os.homedir(), '.codex', 'skills')
+}
+
+export function resolveLocalBotDir(
+  botName: string,
+  fallbackSlug?: string,
+): string {
+  const cleanName = botName.trim().replace(/^bot:/, '')
+  const botsRoot = getBotsRootDir()
+
+  if (fs.existsSync(botsRoot)) {
+    try {
+      const entries = fs.readdirSync(botsRoot, { withFileTypes: true })
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue
+        const candidateDir = path.join(botsRoot, entry.name)
+        const botJsonPath = path.join(candidateDir, 'bot.json')
+        if (!fs.existsSync(botJsonPath)) continue
+        try {
+          const parsed = JSON.parse(
+            fs.readFileSync(botJsonPath, 'utf8'),
+          ) as Record<string, unknown>
+          const jsonName =
+            typeof parsed.name === 'string' ? parsed.name.trim() : ''
+          const jsonId = typeof parsed.id === 'string' ? parsed.id.trim() : ''
+          if (
+            (jsonName && jsonName === cleanName) ||
+            (jsonId && jsonId === cleanName)
+          ) {
+            return candidateDir
+          }
+        } catch {
+          // Ignore unreadable bot.json entries.
+        }
+      }
+    } catch {
+      // Ignore directory listing failures.
+    }
+
+    const directDir = path.join(botsRoot, cleanName)
+    if (fs.existsSync(directDir)) {
+      return directDir
+    }
+  }
+
+  return path.join(botsRoot, fallbackSlug ? sanitizeSlug(fallbackSlug) : sanitizeSlug(cleanName))
+}
+
+export async function provisionBotRoleFiles(params: {
+  role: OfficeRoleTemplate
+  targetBotName?: string
+  bots: readonly OrcaBotSummary[]
+  includeSoul?: boolean
+  includeSkills?: boolean
+  mountNatureSkills?: boolean
+  attachSlimTools?: boolean
+}): Promise<{
+  botName: string
+  botDir: string
+  writtenFiles: string[]
+  mountedNatureSkills: string[]
+  attachedSlimTools: boolean
+}> {
+  const cleanBotName = (
+    params.targetBotName?.trim() ||
+    params.role.defaultLocalAlias ||
+    params.role.botName
+  ).replace(/^bot:/, '')
+  if (!cleanBotName) {
+    throw new Error('Target Bot name cannot be empty.')
+  }
+
+  const botDir = resolveLocalBotDir(cleanBotName, params.role.botName)
+  fs.mkdirSync(botDir, { recursive: true })
+
+  const writtenFiles: string[] = []
+  const includeSkills = params.includeSkills ?? true
+  const includeSoul = params.includeSoul ?? true
+  const mountNature = params.mountNatureSkills ?? true
+
+  if (includeSkills && params.role.customSkills && params.role.customSkills.length > 0) {
+    for (const skill of params.role.customSkills) {
+      const skillDir = path.join(botDir, '.agents', 'skills', skill.name)
+      fs.mkdirSync(skillDir, { recursive: true })
+      const skillPath = path.join(skillDir, 'SKILL.md')
+      fs.writeFileSync(skillPath, skill.markdown, 'utf8')
+      writtenFiles.push(skillPath)
+    }
+  }
+
+  const mountedNatureSkills: string[] = []
+  if (mountNature && params.role.natureSkills && params.role.natureSkills.length > 0) {
+    const codexSkillsRoot = getCodexSkillsRootDir()
+    if (fs.existsSync(codexSkillsRoot)) {
+      for (const skillName of params.role.natureSkills) {
+        const skillFile = path.join(codexSkillsRoot, skillName, 'SKILL.md')
+        if (fs.existsSync(skillFile)) {
+          mountedNatureSkills.push(skillName)
+        }
+      }
+      if (mountedNatureSkills.length > 0) {
+        const agentsDir = path.join(botDir, '.agents')
+        fs.mkdirSync(agentsDir, { recursive: true })
+        const skillsJsonPath = path.join(agentsDir, 'skills.json')
+        const skillsConfig = {
+          entries: [
+            {
+              path: '~/.codex/skills',
+              include_only: mountedNatureSkills,
+            },
+          ],
+        }
+        fs.writeFileSync(
+          skillsJsonPath,
+          `${JSON.stringify(skillsConfig, null, 2)}\n`,
+          'utf8',
+        )
+        writtenFiles.push(skillsJsonPath)
+      }
+    }
+  }
+
+  if (includeSoul) {
+    const soulContent = buildRosteredSoulMarkdown(
+      params.role,
+      params.bots,
+      cleanBotName,
+    )
+    const soulPath = path.join(botDir, 'SOUL.md')
+    fs.writeFileSync(soulPath, soulContent, 'utf8')
+    writtenFiles.push(soulPath)
+  }
+
+  let attachedSlimTools = false
+  if (params.attachSlimTools ?? params.role.attachSlimTools) {
+    try {
+      const res = await attachSlimToolsToBot(cleanBotName)
+      attachedSlimTools = res.attached
+    } catch {
+      attachedSlimTools = false
+    }
+  }
+
+  return {
+    botName: cleanBotName,
+    botDir,
+    writtenFiles,
+    mountedNatureSkills,
+    attachedSlimTools,
+  }
+}
+
+export function initWorkspaceGovernanceFiles(params: {
+  workspacePath: string
+  modeId: OfficeModeId
+  overwrite?: boolean
+}): {
+  targetDir: string
+  written: string[]
+  skipped: string[]
+} {
+  const targetDir = params.workspacePath.trim()
+  if (!targetDir) {
+    throw new Error('Workspace path is empty; please open a local workspace folder first.')
+  }
+  fs.mkdirSync(targetDir, { recursive: true })
+
+  const overwrite = Boolean(params.overwrite)
+  const written: string[] = []
+  const skipped: string[] = []
+
+  const reviewPath = path.join(targetDir, 'REVIEW.md')
+  if (!overwrite && fs.existsSync(reviewPath)) {
+    skipped.push(reviewPath)
+  } else {
+    fs.writeFileSync(reviewPath, buildReviewCharterTemplate(params.modeId), 'utf8')
+    written.push(reviewPath)
+  }
+
+  const memorySpec = buildSharedMemoryTemplate(params.modeId)
+  const memoryPath = path.join(targetDir, memorySpec.fileName)
+  if (!overwrite && fs.existsSync(memoryPath)) {
+    skipped.push(memoryPath)
+  } else {
+    fs.writeFileSync(memoryPath, memorySpec.content, 'utf8')
+    written.push(memoryPath)
+  }
+
+  return { targetDir, written, skipped }
 }

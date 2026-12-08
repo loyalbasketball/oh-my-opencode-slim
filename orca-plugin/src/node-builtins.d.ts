@@ -23,10 +23,28 @@ declare module 'node:child_process' {
 }
 
 declare module 'node:fs' {
+  export interface DirentLike {
+    name: string
+    isDirectory(): boolean
+  }
   const fsDefault: {
     existsSync(targetPath: string): boolean
+    mkdirSync(targetPath: string, options?: { recursive?: boolean }): string | undefined
+    readdirSync(targetPath: string, options: { withFileTypes: true }): DirentLike[]
+    readFileSync(targetPath: string, encoding: 'utf8'): string
+    writeFileSync(targetPath: string, data: string, encoding?: 'utf8'): void
+    mkdtempSync(prefix: string): string
+    rmSync(targetPath: string, options?: { recursive?: boolean; force?: boolean }): void
   }
   export default fsDefault
+}
+
+declare module 'node:os' {
+  const osDefault: {
+    homedir(): string
+    tmpdir(): string
+  }
+  export default osDefault
 }
 
 declare module 'node:path' {

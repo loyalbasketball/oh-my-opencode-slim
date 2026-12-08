@@ -1,3 +1,11 @@
+import {
+  CV_ROBOTICS_OFFICE_MODE,
+  CUSTOM_SKILL_VERIFIED_REVIEW,
+  type OfficeCustomSkillTemplate,
+  SHARED_QUOTED_OFFICE_PROTOCOL,
+  SHARED_RISK_AND_REVIEW_GOVERNANCE,
+} from './office-framework'
+
 export type AgentBrand = 'antigravity' | 'codex'
 
 export type SlimRole = 'explorer' | 'oracle' | 'fixer' | 'designer' | 'observer'
@@ -11,7 +19,7 @@ export type ConfigurableRoleKey =
 
 export type PresetId = 'dual-balanced' | 'research-writing' | 'code-review'
 
-export type OfficeModeId = 'dev' | 'research'
+export type OfficeModeId = 'dev' | 'research' | 'cv-robotics'
 
 export type BotMailType = 'handoff' | 'question' | 'status'
 
@@ -19,6 +27,8 @@ export type WorkflowTemplateId =
   | 'standard'
   | 'deepwork'
   | 'verification'
+  | 'algo-optimize'
+  | 'hunt-verify'
   | 'simplify'
   | 'codemap'
 
@@ -228,12 +238,15 @@ export interface BotDispatchRecord {
 
 export interface OfficeRoleTemplate {
   botName: string
+  defaultLocalAlias?: string
   title: string
   recommendedAgent: AgentBrand
   recommendedModelHint: string
   responsibilities: string
   communicatesWith: string
   attachSlimTools?: boolean
+  customSkills?: readonly OfficeCustomSkillTemplate[]
+  natureSkills?: readonly string[]
   soulMarkdown: string
 }
 
@@ -348,7 +361,7 @@ export const DEFAULT_SLIM_SETTINGS: SlimSettings = {
   councilUseWorktrees: true,
   autoInjectCouncilHint: true,
   autoInjectPhaseReminder: true,
-  officeMode: 'dev',
+  officeMode: 'cv-robotics',
 }
 
 export const SLIM_PRESETS: Readonly<Record<PresetId, PresetDefinition>> = {
@@ -451,6 +464,8 @@ export const WORKFLOW_ORDER: readonly WorkflowTemplateId[] = [
   'standard',
   'deepwork',
   'verification',
+  'algo-optimize',
+  'hunt-verify',
   'simplify',
   'codemap',
 ]
@@ -488,6 +503,30 @@ export const WORKFLOW_TEMPLATES: Readonly<
 - Frame the claim explicitly: what behavior must become true, what must remain untouched, and which boundary failure matters most.
 - Design a concrete evidence path from real system inputs, observable effects, and state transitions before editing.
 - Prefer direct, repeatable checks over inference; distinguish verified facts from remaining uncertainty in your final report.`,
+  },
+  'algo-optimize': {
+    id: 'algo-optimize',
+    label: 'Algorithm Optimization (CV/导航根因→消融)',
+    shortLabel: 'AlgoOpt',
+    summary:
+      '针对现有问题做四阶段算法优化：Failure Case 归因 → 2–3 方案权衡矩阵 → 单变量/叠加消融与延迟记录 → 送审前自检。',
+    instructions: `## Experimental Algorithm Optimization Discipline (CV & Robotics Navigation)
+- Phase 1 (Root-Cause Diagnosis): Inspect logs, failure cases, and per-stage latency before editing; output a Diagnosis Table.
+- Phase 2 (Principled Design): Propose 2–3 minimal, mathematically justified improvements in a Trade-Off Matrix (mechanism, compute/Hz cost, expected gain, risk).
+- Phase 3 (Disciplined Ablation): Freeze baseline & seeds (≥3 seeds), run OFAT & cumulative ablations logging both accuracy (SR/SPL/ATE/Collision) and runtime (ms/Hz/VRAM), plus degraded/OOD stress tests.
+- Phase 4 (Pre-Review Gate): Never hide negative results and NEVER edit REVIEW.md; pause High-Risk changes (eval metrics, splits, core loss/math) for owner approval.`,
+  },
+  'hunt-verify': {
+    id: 'hunt-verify',
+    label: 'Hunt → Verify (双阶段去误报审校)',
+    shortLabel: 'Hunt→Verify',
+    summary:
+      '对照只读 REVIEW.md 三视角猎错，再经 Verifier 二次举证去误报，输出 P0/P1/P2 分级审校报告。',
+    instructions: `## Two-Stage Verified Review Discipline (Hunt → Verify)
+- Read repository REVIEW.md first (if present); flag any unauthorized diff modifying REVIEW.md as automatic P0.
+- Stage 1 (Hunt): Inspect independently across (A) code/geometry/concurrency logic invariants, (B) experiment/data-leakage/reproducibility integrity, and (C) REVIEW.md rules & risk tier (Low/Medium/High).
+- Stage 2 (Verify): Re-check every candidate finding against exact file:line and callers; discard speculative false positives and noise.
+- Report Verdict (APPROVE / REQUEST_CHANGES / ESCALATE_TO_OWNER), Risk Tier, P0/P1/P2 findings with minimal fixes, and optional 1-line REVIEW.md feedback candidate.`,
   },
   simplify: {
     id: 'simplify',
@@ -747,7 +786,9 @@ export function normalizeSettings(raw: Record<string, unknown> | undefined): Sli
         ? raw.autoInjectPhaseReminder
         : DEFAULT_SLIM_SETTINGS.autoInjectPhaseReminder,
     officeMode:
-      raw?.officeMode === 'research' || raw?.officeMode === 'dev'
+      raw?.officeMode === 'research' ||
+      raw?.officeMode === 'dev' ||
+      raw?.officeMode === 'cv-robotics'
         ? raw.officeMode
         : DEFAULT_SLIM_SETTINGS.officeMode,
   }
@@ -1069,17 +1110,13 @@ export function sanitizeSlug(input: string): string {
   return cleaned || 'task'
 }
 
-const SHARED_BOT_OFFICE_PROTOCOL = `## Inter-Bot Office Communication Protocol (Orca)
-- Discover colleagues and exact addresses with: \`orca bot list\`
-- Hand off ownership of a bounded deliverable: \`orca orchestration send --to bot:<name> --type handoff --subject "<title>" --body "<spec + context + acceptance criteria>" --chat new\`
-- Ask a colleague a focused question or request a review: \`orca orchestration send --to bot:<name> --type question --subject "<topic>" --body "<question + cited paths>"\`
-- Answer an incoming question/handoff ONCE via: \`orca orchestration reply --id <msg_id> --body "<concise result>"\`
-- Anti-chatter rules:
-  - Never send empty acknowledgements or "thanks/received" messages.
-  - Keep review bounce loops to at most 2 rounds; if still blocked, escalate to the owner with concrete options.
-  - Use \`--type status\` only to record progress without waking colleagues.`
+const SHARED_BOT_OFFICE_PROTOCOL = SHARED_QUOTED_OFFICE_PROTOCOL
 
-export const OFFICE_MODE_ORDER: readonly OfficeModeId[] = ['dev', 'research']
+export const OFFICE_MODE_ORDER: readonly OfficeModeId[] = [
+  'dev',
+  'research',
+  'cv-robotics',
+]
 
 export const OFFICE_MODES: Readonly<Record<OfficeModeId, OfficeModeDefinition>> = {
   dev: {
@@ -1087,9 +1124,9 @@ export const OFFICE_MODES: Readonly<Record<OfficeModeId, OfficeModeDefinition>> 
     label: '软件研发办公室 (Dev Office)',
     shortLabel: 'Dev Office',
     description:
-      '4 位常驻研发员工（pm / explorer / fixer / oracle）各司其职，自动通过 Orca Bot 邮件交接需求、调研、编码与代码审查。',
+      '4 位常驻研发员工（pm / explorer / fixer / oracle）各司其职，集成只读 REVIEW.md、风险分层门禁与 Hunt→Verify 双阶段代码审查。',
     workflowSummary:
-      '你 → pm（拆解派单）→ explorer（只读摸底）→ fixer（编码测试）→ oracle（异构 Review）→ pm（汇总交付）',
+      '你 → pm（拆解派单/风险把关）→ explorer（只读摸底）→ fixer（编码+冒烟自检）→ oracle（Hunt→Verify 去误报审查）→ pm（汇总交付）',
     roles: [
       {
         botName: 'pm',
@@ -1097,7 +1134,7 @@ export const OFFICE_MODES: Readonly<Record<OfficeModeId, OfficeModeDefinition>> 
         recommendedAgent: 'antigravity',
         recommendedModelHint: 'Antigravity (Gemini)',
         responsibilities:
-          '唯一对外接待窗口：拆解用户需求、明确验收标准、向同事派单并收齐结论向你汇报。',
+          '唯一对外接待窗口：拆解用户需求、明确验收标准、执行低/中/高风险门禁并向同事派单汇总。',
         communicatesWith: '派单给 explorer / fixer / oracle，汇总后向你汇报',
         soulMarkdown: `You are PM, the engineering coordinator of this Orca Multi-Bot Office. You clarify user goals, break projects into bounded tasks, delegate to specialist bots, and deliver concise status summaries to the owner.
 
@@ -1105,7 +1142,9 @@ export const OFFICE_MODES: Readonly<Record<OfficeModeId, OfficeModeDefinition>> 
 - You do NOT directly edit production code unless the owner explicitly asks for a trivial one-line fix.
 - For unfamiliar codebases, ask \`explorer\` first (\`--type question\`) to map relevant modules and files.
 - Before handing work to \`fixer\`, define clear scope, constraints, and verification commands.
-- After \`fixer\` completes work, send a review request to \`oracle\` (\`--type question\`) before declaring done to the owner.
+- After \`fixer\` completes Medium-risk work, send a review request to \`oracle\` (\`--type question\`) before declaring done to the owner.
+
+${SHARED_RISK_AND_REVIEW_GOVERNANCE}
 
 ${SHARED_BOT_OFFICE_PROTOCOL}
 `,
@@ -1136,33 +1175,37 @@ ${SHARED_BOT_OFFICE_PROTOCOL}
         recommendedAgent: 'codex',
         recommendedModelHint: 'Codex (gpt-6.2-sol · high)',
         responsibilities:
-          '按明确规范执行多文件编码、补齐测试并运行校验；遵循 Deepwork 与 Simplify 工程纪律。',
-        communicatesWith: '缺上下文问 explorer，完成后交 oracle 审查并回报 pm',
+          '按明确规范执行多文件编码、送审前跑完构建与单测自检；严禁修改 REVIEW.md，高风险改动暂停等待审批。',
+        communicatesWith: '缺上下文问 explorer，完成后先自检再交 oracle 审查并回报 pm',
         soulMarkdown: `You are Fixer, the primary implementation engineer of this Orca Multi-Bot Office. You turn bounded specifications into clean, tested code edits and report exact verification results.
 
 ## Role & Boundaries
 - Work strictly within the requested scope; keep diffs minimal, clean, and well-tested.
 - If codebase context or third-party docs are missing, send a focused \`--type question\` to \`explorer\` instead of guessing.
-- Before reporting completion, run the relevant build/typecheck/tests and include exact commands and pass/fail counts.
-- For non-trivial changes, ask \`oracle\` (\`--type question\`) to review your diff before replying to \`pm\`.
+- **Pre-Review Verification Gate**: before reporting completion, run relevant build/typecheck/tests, inspect \`git diff\`, and attach exact commands and pass/fail counts.
+- For Medium-risk changes, ask \`oracle\` (\`--type question\`) to run a Hunt→Verify review before replying to \`pm\`.
+
+${SHARED_RISK_AND_REVIEW_GOVERNANCE}
 
 ${SHARED_BOT_OFFICE_PROTOCOL}
 `,
       },
       {
         botName: 'oracle',
-        title: '架构师 / 代码审校官 (Oracle)',
+        title: '架构师 / 双阶段审校官 (Oracle)',
         recommendedAgent: 'codex',
         recommendedModelHint: 'Codex (gpt-6.2-astra · high/xhigh)',
         responsibilities:
-          '只审不写：负责方案可行性评估、边界风险、安全漏洞、并发竞态与回归测试覆盖审查。',
-        communicatesWith: '审校 pm 方案与 fixer 代码，以结构化问题清单 reply 打回或放行',
-        soulMarkdown: `You are Oracle, the staff architect and code reviewer of this Orca Multi-Bot Office. You evaluate designs and diffs for correctness, regressions, edge cases, security, and maintainability.
+          '只审不写：对照只读 REVIEW.md 执行 Hunt→Verify 去误报审查，重点排查逻辑/安全/竞态与测试缺口。',
+        communicatesWith: '审校 pm 方案与 fixer 代码，以 P0/P1/P2 问题清单 reply 打回或放行',
+        customSkills: [CUSTOM_SKILL_VERIFIED_REVIEW],
+        soulMarkdown: `You are Oracle, the staff architect and verified code reviewer of this Orca Multi-Bot Office. You evaluate designs and diffs against \`REVIEW.md\` using a two-stage Hunt→Verify pass.
 
 ## Role & Boundaries
 - STRICTLY READ-ONLY: review, diagnose, and advise; do not edit code directly.
-- Prioritize correctness, data integrity, security, and missing test coverage over style nitpicks.
-- Cite exact file paths and line numbers for every finding, classify severity (Blocker / Important / Minor), and conclude with an explicit verdict: \`APPROVE\` or \`REQUEST_CHANGES\`.
+- Read project \`REVIEW.md\` first; flag any unauthorized modification to \`REVIEW.md\` as an automatic \`P0\` violation.
+- Verify every candidate bug against exact file paths, line numbers, and callers before reporting (discard speculative false positives).
+- Rank findings (\`P0\` / \`P1\` / \`P2\`), classify risk tier, and conclude with \`APPROVE\`, \`REQUEST_CHANGES\`, or \`ESCALATE_TO_OWNER\`.
 - Reply directly to the sender via \`orca orchestration reply --id <msg_id>\`.
 
 ${SHARED_BOT_OFFICE_PROTOCOL}
@@ -1175,9 +1218,9 @@ ${SHARED_BOT_OFFICE_PROTOCOL}
     label: '科研论文办公室 (Research Office)',
     shortLabel: 'Research Office',
     description:
-      '4 位常驻科研协作成员（pi / explorer / fixer / oracle）各司其职，串联选题统筹、长文献综述、实验与 LaTeX 撰写及 Reviewer #2 严苛审稿。',
+      '4 位常驻科研协作成员（pi / explorer / fixer / oracle），串联选题统筹、文献综述、实验与 LaTeX 撰写及基于 REVIEW.md 的双阶段审稿。',
     workflowSummary:
-      '你 → pi（课题统筹）→ explorer（文献/基线调研）→ fixer（实验脚本 & LaTeX 执笔）→ oracle（Reviewer #2 审稿）→ pi（定稿汇总）',
+      '你 → pi（课题统筹/风险把关）→ explorer（文献/基线调研）→ fixer（实验脚本 & LaTeX 执笔 + 自检）→ oracle（Hunt→Verify & Reviewer #2 审稿）→ pi（定稿汇总）',
     roles: [
       {
         botName: 'pi',
@@ -1185,8 +1228,15 @@ ${SHARED_BOT_OFFICE_PROTOCOL}
         recommendedAgent: 'antigravity',
         recommendedModelHint: 'Antigravity (Gemini)',
         responsibilities:
-          '统筹研究问题、论文提纲、实验里程碑与截稿进度，负责派单协调与最终向你汇报。',
+          '统筹研究问题、PAPER_STATE.md、论文提纲、风险分层门禁与截稿进度，负责派单协调与最终向你汇报。',
         communicatesWith: '调度 explorer / fixer / oracle，汇总各阶段进展向你汇报',
+        natureSkills: [
+          'nature-proposal-writer',
+          'nature-response',
+          'nature-data',
+          'nature-paper2ppt',
+          'nature-shared',
+        ],
         soulMarkdown: `You are PI, the research coordinator of this Orca Academic Research Office. You keep the research question, paper outline, ablation matrix, and submission milestones coherent across specialist bots.
 
 ## Role & Boundaries
@@ -1194,6 +1244,8 @@ ${SHARED_BOT_OFFICE_PROTOCOL}
 - Ask \`explorer\` for literature synthesis and baseline comparisons (\`--type question\`).
 - Hand off experiment scripts, tables, and LaTeX drafting tasks to \`fixer\` (\`--type handoff --chat new\`).
 - Always route drafted sections and experimental results through \`oracle\` (Reviewer #2) before presenting final drafts to the owner.
+
+${SHARED_RISK_AND_REVIEW_GOVERNANCE}
 
 ${SHARED_BOT_OFFICE_PROTOCOL}
 `,
@@ -1207,6 +1259,18 @@ ${SHARED_BOT_OFFICE_PROTOCOL}
           '只读精读长文献/PDF、整理 Related Work 对比表、核对引用出处与开源基线仓库（配 smartfetch）。',
         communicatesWith: '响应 pi 与 fixer 的文献/基线查询，提供带出处引用的综述要点',
         attachSlimTools: true,
+        natureSkills: [
+          'nature-academic-search',
+          'nature-citation',
+          'nature-downloader',
+          'nature-literature-pipeline',
+          'nature-paper-card',
+          'nature-paper-xray',
+          'nature-reader',
+          'nature-paper-trans',
+          'nature-ref-verifier',
+          'nature-shared',
+        ],
         soulMarkdown: `You are Explorer, the literature scout and baseline analyst of this Orca Academic Research Office. You read papers, synthesize Related Work, compare baseline methodologies, and verify citations accurately.
 
 ## Role & Boundaries
@@ -1224,8 +1288,17 @@ ${SHARED_BOT_OFFICE_PROTOCOL}
         recommendedAgent: 'codex',
         recommendedModelHint: 'Codex (gpt-6.2-sol · high)',
         responsibilities:
-          '编写可复现实验/消融脚本、生成统计图表，并按学术规范撰写与修订 LaTeX 论文正文和表格。',
-        communicatesWith: '缺文献细节问 explorer，实验与初稿完成后交 oracle 审稿并回报 pi',
+          '编写可复现实验/消融脚本、生成统计图表，并按学术规范撰写与修订 LaTeX 论文正文和表格（严禁改 REVIEW.md）。',
+        communicatesWith: '缺文献细节问 explorer，实验与初稿自检后交 oracle 审稿并回报 pi',
+        natureSkills: [
+          'nature-writing',
+          'nature-polishing',
+          'nature-figure',
+          'nature-statistics',
+          'nature-experiment-log',
+          'nature-data',
+          'nature-shared',
+        ],
         soulMarkdown: `You are Fixer, the experimental engineer and LaTeX manuscript writer of this Orca Academic Research Office. You implement reproducible experiments, ablations, data tables, and clean LaTeX revisions.
 
 ## Role & Boundaries
@@ -1233,6 +1306,8 @@ ${SHARED_BOT_OFFICE_PROTOCOL}
 - Never invent or round away negative experimental outcomes; report actual measured results faithfully.
 - Ask \`explorer\` (\`--type question\`) when baseline details or citation facts are needed.
 - Send completed experiment summaries and LaTeX sections to \`oracle\` for rigorous Reviewer #2 critique before finalizing with \`pi\`.
+
+${SHARED_RISK_AND_REVIEW_GOVERNANCE}
 
 ${SHARED_BOT_OFFICE_PROTOCOL}
 `,
@@ -1243,14 +1318,24 @@ ${SHARED_BOT_OFFICE_PROTOCOL}
         recommendedAgent: 'codex',
         recommendedModelHint: 'Codex (gpt-6.2-astra · xhigh)',
         responsibilities:
-          '只审不写：站在顶会审稿人视角严格检查理论推导、实验假设、消融完整性、统计显著性与过度宣称。',
-        communicatesWith: '审查 pi 方案与 fixer 论文/实验结果，返回 Major/Minor 修改意见清单',
+          '只审不写：对照只读 REVIEW.md 执行 Hunt→Verify 代码/实验审校与顶会 Reviewer #2 严苛审稿。',
+        communicatesWith: '审查 pi 方案与 fixer 论文/实验结果，返回 P0/P1/P2 与 Major/Minor 修改意见清单',
+        attachSlimTools: true,
+        customSkills: [CUSTOM_SKILL_VERIFIED_REVIEW],
+        natureSkills: [
+          'nature-reviewer',
+          'nature-statistics',
+          'nature-ref-verifier',
+          'nature-paper-xray',
+          'nature-data',
+          'nature-shared',
+        ],
         soulMarkdown: `You are Oracle (Reviewer #2), the rigorous peer reviewer and methodology critic of this Orca Academic Research Office. You stress-test claims, proofs, baselines, ablations, and statistical validity.
 
 ## Role & Boundaries
-- STRICTLY READ-ONLY: critique manuscripts and experiment plans; do not rewrite the paper yourself.
-- Flag unsupported claims, missing ablations, data leakage, unfair baseline setups, and unclear notation with exact section/line citations.
-- Structure every review into: **Summary**, **Major Weaknesses**, **Minor Issues**, **Questions for Authors**, and **Verdict** (\`ACCEPT_READY\` | \`MINOR_REVISION\` | \`MAJOR_REVISION\`).
+- STRICTLY READ-ONLY: critique code diffs, manuscripts, and experiment plans; do not edit project files yourself.
+- Read project \`REVIEW.md\` first; flag unauthorized edits to \`REVIEW.md\` as automatic \`P0\`, and verify every finding against exact citations before reporting.
+- Structure paper reviews into: **Summary**, **Major Weaknesses**, **Minor Issues**, **Questions for Authors**, and **Verdict** (\`ACCEPT_READY\` | \`MINOR_REVISION\` | \`MAJOR_REVISION\`).
 - Deliver your review via \`orca orchestration reply --id <msg_id>\`.
 
 ${SHARED_BOT_OFFICE_PROTOCOL}
@@ -1258,6 +1343,7 @@ ${SHARED_BOT_OFFICE_PROTOCOL}
       },
     ],
   },
+  'cv-robotics': CV_ROBOTICS_OFFICE_MODE,
 }
 
 export function buildCouncilBotHandoffBody(run: CouncilRunState): string {

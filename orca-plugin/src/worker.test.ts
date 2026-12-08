@@ -1,5 +1,11 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { setCliRunnerForTests } from './orca-cli-bridge'
+import {
+  setCliRunnerForTests,
+  setProvisionPathsForTests,
+} from './orca-cli-bridge'
 import * as main from './worker'
 
 function createBaseHost(extraResults?: Record<string, unknown>) {
@@ -647,5 +653,142 @@ test('bot office RPCs list bots, load/open chats, send mail, hand off interview/
   } finally {
     setCliRunnerForTests(null)
     await worker.deactivate()
+  }
+})
+
+test('initGovernanceFiles and provisionBotRole scaffold REVIEW.md, PAPER_STATE.md, domain skills, and skills.json', async () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'slim-office-v4-'))
+  const wsDir = path.join(tempRoot, 'workspace')
+  const botsRoot = path.join(tempRoot, 'bots')
+  const codexSkillsRoot = path.join(tempRoot, 'codex-skills')
+
+  // Prepare fake local Chinese/space bot folder & subset of nature-* skills
+  const fixerBotDir = path.join(botsRoot, 'write-and-code')
+  fs.mkdirSync(fixerBotDir, { recursive: true })
+  fs.writeFileSync(
+    path.join(fixerBotDir, 'bot.json'),
+    JSON.stringify({ id: 'bot-fix-1', name: '执笔者write and code', agent: 'codex' }),
+    'utf8',
+  )
+  for (const s of ['nature-writing', 'nature-figure', 'nature-shared']) {
+    const dir = path.join(codexSkillsRoot, s)
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\nname: ${s}\n---\n`, 'utf8')
+  }
+
+  setProvisionPathsForTests({ botsRoot, codexSkillsRoot })
+  setCliRunnerForTests(async (args) => {
+    if (args[0] === 'bot' && args[1] === 'list') {
+      return JSON.stringify({
+        ok: true,
+        result: {
+          bots: [
+            {
+              name: '主管pi',
+              id: 'bot-pi-1',
+              purpose: 'Research PI',
+              address: 'bot:主管pi',
+              agent: 'codex',
+            },
+            {
+              name: '执笔者write and code',
+              id: 'bot-fix-1',
+              purpose: 'Algorithm optimizer and LaTeX writer',
+              address: 'bot:执笔者write and code',
+              agent: 'codex',
+            },
+          ],
+        },
+      })
+    }
+    throw new Error(`Unexpected CLI args: ${args.join(' ')}`)
+  })
+
+  const host = createBaseHost({
+    'workspace.list': {
+      workspaces: [
+        {
+          id: 'ws-main',
+          kind: 'worktree',
+          name: 'ral-paper',
+          projectId: 'proj-1',
+          path: wsDir,
+          branch: 'main',
+          hostId: 'local',
+        },
+      ],
+      truncated: false,
+    },
+  })
+  const worker = await mountWorker(main, { host })
+  try {
+    // 1. Initialize governance + shared memory in workspace (non-destructive)
+    const gov1 = await worker.request('slim.initGovernanceFiles', {
+      mode: 'cv-robotics',
+      overwrite: false,
+    })
+    assert.equal(gov1.written.length, 2)
+    assert.equal(gov1.skipped.length, 0)
+    assert.equal(fs.existsSync(path.join(wsDir, 'REVIEW.md')), true)
+    assert.equal(fs.existsSync(path.join(wsDir, 'PAPER_STATE.md')), true)
+    assert.match(
+      fs.readFileSync(path.join(wsDir, 'REVIEW.md'), 'utf8'),
+      /IEEE RA-L/,
+    )
+
+    const gov2 = await worker.request('slim.initGovernanceFiles', {
+      mode: 'cv-robotics',
+      overwrite: false,
+    })
+    assert.equal(gov2.written.length, 0)
+    assert.equal(gov2.skipped.length, 2)
+
+    // 2. Provision cv-robotics fixer role into Chinese/space local bot matched via bot.json
+    const prov = await worker.request('slim.provisionBotRole', {
+      modeId: 'cv-robotics',
+      roleBotName: 'fixer',
+      targetBotName: '执笔者write and code',
+      includeSoul: true,
+      includeSkills: true,
+      mountNatureSkills: true,
+    })
+    assert.equal(prov.botDir, fixerBotDir)
+    assert.equal(
+      fs.existsSync(
+        path.join(fixerBotDir, '.agents', 'skills', 'cv-nav-algo-optimizer', 'SKILL.md'),
+      ),
+      true,
+    )
+    assert.equal(
+      fs.existsSync(
+        path.join(fixerBotDir, '.agents', 'skills', 'ral-latex-manuscript', 'SKILL.md'),
+      ),
+      true,
+    )
+    assert.deepEqual(prov.mountedNatureSkills, [
+      'nature-writing',
+      'nature-figure',
+      'nature-shared',
+    ])
+    const skillsJson = JSON.parse(
+      fs.readFileSync(path.join(fixerBotDir, '.agents', 'skills.json'), 'utf8'),
+    ) as { entries: { path: string; include_only: string[] }[] }
+    assert.equal(skillsJson.entries[0].path, '~/.codex/skills')
+    assert.deepEqual(skillsJson.entries[0].include_only, [
+      'nature-writing',
+      'nature-figure',
+      'nature-shared',
+    ])
+    const soulText = fs.readFileSync(path.join(fixerBotDir, 'SOUL.md'), 'utf8')
+    assert.match(soulText, /"bot:执笔者write and code"/)
+    assert.match(soulText, /"bot:主管pi"/)
+    assert.match(soulText, /REVIEW\.md/)
+
+    assert.deepEqual(worker.refusals, [])
+  } finally {
+    setCliRunnerForTests(null)
+    setProvisionPathsForTests(null)
+    await worker.deactivate()
+    fs.rmSync(tempRoot, { recursive: true, force: true })
   }
 })

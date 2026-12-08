@@ -195,6 +195,29 @@ test('renders dispatch, interview, team, and rules tabs without errors or refusa
         }
         return state
       },
+      'slim.initGovernanceFiles': ({ mode }: { mode?: string }) => ({
+        targetDir: 'C:\\repos\\paper-project',
+        written: [
+          'C:\\repos\\paper-project\\REVIEW.md',
+          mode === 'dev'
+            ? 'C:\\repos\\paper-project\\PROJECT_STATE.md'
+            : 'C:\\repos\\paper-project\\PAPER_STATE.md',
+        ],
+        skipped: [],
+      }),
+      'slim.provisionBotRole': ({
+        targetBotName,
+        roleBotName,
+      }: {
+        targetBotName?: string
+        roleBotName: string
+      }) => ({
+        botName: targetBotName ?? roleBotName,
+        botDir: 'C:\\Users\\demo\\.orca\\bots\\demo',
+        writtenFiles: ['SKILL.md', 'SOUL.md'],
+        mountedNatureSkills: ['nature-writing'],
+        attachedSlimTools: false,
+      }),
     },
   })
 
@@ -225,16 +248,19 @@ test('renders dispatch, interview, team, and rules tabs without errors or refusa
   await view.press({ text: /提交回答并更新 Spec/ })
   assert.ok(view.find({ text: /需求访谈已完成/ }))
 
-  // Switch to Bot Office tab, toggle dev/research office mode, refresh bots & send handoff
+  // Switch to Bot Office tab, verify cv-robotics mode, governance init, playbook fill & send handoff
   await view.select({ label: 'Slim Control Tabs' }, 'office')
-  assert.ok(view.find({ text: /Bot 办公室编制与协作蓝图/ }))
+  assert.ok(view.find({ text: /Bot 办公室编制与专精框架/ }))
+  assert.ok(view.find({ text: /cv-nav-algo-optimizer/ }))
+  assert.ok(view.find({ text: /verified-code-exp-review/ }))
+  await view.press({ text: /一键写入 REVIEW\.md/ })
+  assert.ok(view.find({ text: /已写入 2 个治理/ }))
   await view.select({ label: '办公室模式' }, 'research')
   assert.equal(state.settings.officeMode, 'research')
   assert.ok(view.find({ text: /课题统筹/ }))
   await view.press({ text: /刷新 Bot 列表/ })
   assert.ok(view.find({ text: /Engineering coordinator/ }))
-  await view.type({ label: '消息主题' }, 'Review ablation plan')
-  await view.type({ label: /派单内容/ }, 'Please coordinate literature and review.')
+  await view.press({ text: /共创创新点/ })
   await view.press({ text: /发送给 bot:/ })
   assert.equal(state.officeHistory.length, 1)
 

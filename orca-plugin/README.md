@@ -15,10 +15,15 @@
    - 先澄清需求边界与风险，生成 11 节 Specification Markdown（支持导出 `.md`），定稿后可一键转为 `Council` 审查、`Deepwork` 实现或 `Fixer` 派发。
 4. **工作流预设与规范模板**
    - 预设（Preset）：`dual-balanced`（通用研发）、`research-writing`（科研文献与论文撰写）、`code-review`（异构交叉审校）。
-   - 模板（Workflow）：`Standard`、`Deepwork`（Sketch → Structure → Detail 分阶段工程）、`Verification Planning`（实证验证路径）、`Simplify`（行为等价精简重构）、`Codemap`（项目结构地图）。
-5. **多 Bot 办公室联动（研发 / 科研双模式）**（[office-templates/README.md](office-templates/README.md)）
-   - 内置 **软件研发办公室（`dev`：`pm` / `explorer` / `fixer` / `oracle`）** 与 **科研论文办公室（`research`：`pi` / `explorer` / `fixer` / `oracle`）** 两套 4 工位 `SOUL.md` 协作规范模板，约定同事之间通过 `orca bot list`、`orca orchestration send --to bot:<name>` 与 `orca orchestration reply` 清晰交接与评审，避免无效寒暄。
-   - 新增 **「Bot 办公室」** 标签页：可切换研发/科研模式、预览并一键导出各岗位 `SOUL.md`、刷新本机 Orca Bot 通讯录与会话、一键打开聊天或挂载 `slim_tools` MCP，并支持从 **「需求访谈」** 与 **「Council 会诊」** 一键将定稿 Spec / 裁决报告 `Handoff` 转交给指定 Bot。
+   - 模板（Workflow）：`Standard`、`Deepwork`（Sketch → Structure → Detail 分阶段工程）、`Verification Planning`（实证验证路径）、**`Algorithm Optimization`（CV/机器人导航四阶段根因诊断→消融优化）**、**`Hunt → Verify`（Anthropic 风格三视角猎错→Verifier 去误报审校）**、`Simplify`（行为等价精简重构）、`Codemap`（项目结构地图）。
+5. **统一多 Bot 办公室、领域专精技能与防篡改治理框架（`v0.4.0`）**（[office-templates/README.md](office-templates/README.md)）
+   - 内置三套办公室模式：**CV & 机器人导航 · IEEE RA-L 办公室（`cv-robotics`，5 工位）**、**软件研发办公室（`dev`，4 工位）**、**通用科研论文办公室（`research`，4 工位）**。
+   - **一键专精部署（`slim.provisionBotRole`）**：自动识别本机中英文 Bot 目录（匹配 `bot.json`），一键写入 7 套 CV/机器人导航/RA-L/双阶段审校自定义 `SKILL.md`、按岗位精准筛选挂载本机 `~/.codex/skills/nature-*` 到 `.agents/skills.json`、注入含双引号真实花名册的 `SOUL.md`，并按需挂载 `slim_tools` MCP。
+   - **对标 Anthropic Verified Review 的四重治理闭环**：
+     1. **只读防篡改 `REVIEW.md` + 单源共享记忆 `PAPER_STATE.md`**（支持一键初始化到当前工作区，严禁代码 Bot 修改 `REVIEW.md`）；
+     2. **双阶段审校（`Hunt → Verify`）**：三视角找错（代码几何逻辑 / 数据泄漏 / RA-L 规范）+ Verifier 二次举证去误报 + `P0/P1/P2` 分级；
+     3. **送审前自检卡口（Layer 1）+ 低/中/高风险分层门禁**（高风险改评测/数据划分/核心公式强制停机等主人审批）；
+     4. **周报踩坑反哺 `REVIEW.md` 闭环** + 面板内置 **4 套一键联动剧本（Playbooks）**（共创创新点、算法优化+审校、续接论文记忆、周报与规则反哺）。
 6. **内置 MCP 服务（`slim_tools`）与生命周期钩子**（[mcp/smartfetch-server.mjs](mcp/smartfetch-server.mjs)）
    - 提供 `smartfetch`（网页抓取清洗转 Markdown / `llms.txt` 探测）与 `slim_codemap_scan`（项目目录与行数快速扫描）。
    - 注册 `agent.prompt.before` 钩子：命中“共识 / 圆桌 / 多模型 / @council / consensus”等触发词时自动附带双订阅会诊指引（忽略代码块与斜杠命令），并可选注入 Slim 验收提醒。
@@ -123,13 +128,14 @@ orca-plugin/
 ├── orca-plugin.json          # 插件清单、面板/命令/钩子/MCP/配置声明
 ├── tsconfig.json             # 继承 .orca/types/tsconfig.json
 ├── README.md                 # 本使用文档
-├── office-templates/         # 多 Bot 办公室 SOUL.md 模板（dev/ 研发 + research/ 科研）
+├── office-templates/         # 多 Bot 办公室模板（cv-robotics/ 5 工位+7 技能、dev/、research/、governance/）
 ├── mcp/
 │   ├── smartfetch-server.mjs # 内置 slim_tools MCP Server (smartfetch + slim_codemap_scan)
 │   └── smartfetch-server.test.mjs
 └── src/
-    ├── slim-domain.ts        # 角色 Prompt、预设、工作流模板、Hooks 与模型目录模型
-    ├── orca-cli-bridge.ts    # orca.exe CLI 桥接（模型刷新、--model/--effort 启动与 Chat 读写）
+    ├── office-framework.ts   # CV/导航 RA-L 5 工位编制、7 份专精 SKILL、REVIEW.md/PAPER_STATE.md 与联动剧本
+    ├── slim-domain.ts        # 角色 Prompt、预设、工作流模板（含 AlgoOpt/Hunt→Verify）、Hooks 与模型目录
+    ├── orca-cli-bridge.ts    # orca.exe CLI 桥接、本机 Bot 专精一键部署与工作区治理初始化
     ├── protocol.ts           # Panel ↔ Worker RPC 类型协议
     ├── worker.ts             # 插件后台 Worker（调度、Council、访谈状态机与事件监听）
     ├── panel.tsx             # Orca 声明式控制面板 UI

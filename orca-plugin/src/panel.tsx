@@ -36,6 +36,12 @@ import {
 } from 'orca'
 import './protocol'
 import {
+  buildReviewCharterTemplate,
+  buildSharedMemoryTemplate,
+  OFFICE_PLAYBOOKS,
+  type OfficePlaybookTemplate,
+} from './office-framework'
+import {
   type AgentBrand,
   type BotMailType,
   type ConfigurableRoleKey,
@@ -197,6 +203,11 @@ const botBodyAtom = atom<string>('')
 const botNewChatAtom = atom<boolean>('slim.botNewChat', true, {
   persist: 'plugin',
 })
+const roleBotBindingsAtom = atom<Record<string, string>>(
+  'slim.roleBotBindings',
+  {},
+  { persist: 'plugin' },
+)
 
 const PRESET_OPTIONS = PRESET_ORDER.map((id) => ({
   value: id,
@@ -659,6 +670,31 @@ async function handleAttachSlimToolsToBot(botName: string): Promise<void> {
   }, `已为 bot:${botName} 挂载 slim_tools MCP 工具（smartfetch + slim_codemap_scan）。`)
 }
 
+function resolveRoleLocalTarget(
+  role: OfficeRoleTemplate,
+  snapshot: SlimSnapshot,
+  bindings: Record<string, string>,
+): string {
+  const bound = bindings[role.botName]?.trim()
+  if (bound) return bound
+  if (role.defaultLocalAlias) {
+    const exactAlias = snapshot.bots.find((b) => b.name === role.defaultLocalAlias)
+    if (exactAlias) return exactAlias.name
+  }
+  const exactName = snapshot.bots.find((b) => b.name === role.botName)
+  if (exactName) return exactName.name
+  const fuzzy = snapshot.bots.find((b) =>
+    b.name.toLowerCase().includes(role.botName.toLowerCase()),
+  )
+  if (fuzzy) return fuzzy.name
+  return role.defaultLocalAlias ?? role.botName
+}
+
+function setRoleBotBinding(roleBotName: string, targetBotName: string): void {
+  const current = read(roleBotBindingsAtom)
+  set(roleBotBindingsAtom, { ...current, [roleBotName]: targetBotName })
+}
+
 async function handleExportRoleSoul(
   modeId: OfficeModeId,
   role: OfficeRoleTemplate,
@@ -678,6 +714,95 @@ async function handleExportRoleSoul(
   } catch (error) {
     set(errorAtom, error instanceof Error ? error.message : String(error))
   }
+}
+
+async function handleProvisionBotRole(
+  modeId: OfficeModeId,
+  role: OfficeRoleTemplate,
+  targetBotName: string,
+): Promise<void> {
+  await runAction(async () => {
+    const res = await plugin.request('slim.provisionBotRole', {
+      modeId,
+      roleBotName: role.botName,
+      targetBotName,
+      includeSoul: true,
+      includeSkills: true,
+      mountNatureSkills: true,
+      attachSlimTools: Boolean(role.attachSlimTools),
+    })
+    set(
+      noticeAtom,
+      `已部署到 ${res.botName}（${res.writtenFiles.length} 个文件，挂载 ${res.mountedNatureSkills.length} 个 nature-* 技能${res.attachedSlimTools ? ' + slim_tools MCP' : ''}）。`,
+    )
+  })
+}
+
+async function handleInitGovernanceFiles(
+  modeId: OfficeModeId,
+  overwrite = false,
+): Promise<void> {
+  await runAction(async () => {
+    const res = await plugin.request('slim.initGovernanceFiles', {
+      mode: modeId,
+      overwrite,
+    })
+    const summary =
+      res.written.length > 0
+        ? `已写入 ${res.written.length} 个治理/记忆文件到工作区（跳过已有 ${res.skipped.length} 个）。`
+        : `REVIEW.md 与共享记忆文件均已存在，未覆盖（共跳过 ${res.skipped.length} 个）。`
+    set(noticeAtom, summary)
+  })
+}
+
+async function handleExportGovernanceFile(
+  fileName: string,
+  content: string,
+): Promise<void> {
+  try {
+    const res = await files.saveAs({
+      suggestedName: fileName,
+      mimeType: 'text/markdown',
+      data: content,
+    })
+    if (res.status === 'saved') {
+      set(noticeAtom, `已导出 ${fileName}，可放到项目根目录启用审校红线或共享记忆。`)
+    }
+  } catch (error) {
+    set(errorAtom, error instanceof Error ? error.message : String(error))
+  }
+}
+
+function handleApplyPlaybook(
+  playbook: OfficePlaybookTemplate,
+  snapshot: SlimSnapshot,
+  officeMode: OfficeModeId,
+): void {
+  const officeDef = OFFICE_MODES[officeMode] ?? OFFICE_MODES.dev
+  const bindings = read(roleBotBindingsAtom)
+  const matchedRole = officeDef.roles.find(
+    (r) => r.botName === playbook.recommendedRole,
+  )
+  const reviewerRole = officeDef.roles.find((r) => r.botName === 'oracle')
+  const targetName = matchedRole
+    ? resolveRoleLocalTarget(matchedRole, snapshot, bindings)
+    : playbook.recommendedRole
+  const reviewerName = reviewerRole
+    ? resolveRoleLocalTarget(reviewerRole, snapshot, bindings)
+    : '审稿人评论家review'
+
+  set(botTargetAtom, targetName)
+  set(botMailTypeAtom, playbook.mailType)
+  set(botNewChatAtom, playbook.newChat)
+  set(botSubjectAtom, playbook.subject)
+  set(
+    botBodyAtom,
+    playbook.body.replace('<审稿人Bot地址>', `bot:${reviewerName}`),
+  )
+  set(
+    noticeAtom,
+    `已填入剧本「${playbook.title}」并选中目标 bot:${targetName}，补全【】内项目路径后即可发送。`,
+  )
 }
 
 export function setup(ctx: PanelContext): void {
@@ -1350,17 +1475,20 @@ function renderOfficeTab(
   busy: boolean,
 ) {
   const officeMode = settings.officeMode
-  const officeDef = OFFICE_MODES[officeMode] ?? OFFICE_MODES.dev
+  const officeDef = OFFICE_MODES[officeMode] ?? OFFICE_MODES['cv-robotics']
   const botTarget = read(botTargetAtom)
   const mailType = read(botMailTypeAtom)
   const subject = read(botSubjectAtom)
   const body = read(botBodyAtom)
   const newChat = read(botNewChatAtom)
+  const bindings = read(roleBotBindingsAtom)
+  const reviewCharter = buildReviewCharterTemplate(officeMode)
+  const sharedMemory = buildSharedMemoryTemplate(officeMode)
 
   return (
     <Stack gap="md">
       <Card
-        title="Bot 办公室编制与协作蓝图"
+        title="Bot 办公室编制与专精框架"
         description={officeDef.description}
       >
         <Stack gap="sm">
@@ -1370,12 +1498,16 @@ function renderOfficeTab(
             options={OFFICE_MODE_OPTIONS}
             disabled={busy}
             onChange={(value) => {
-              const nextMode = (value === 'research' ? 'research' : 'dev') as OfficeModeId
-              if (
-                (nextMode === 'research' && botTarget === 'pm') ||
-                (nextMode === 'dev' && botTarget === 'pi')
-              ) {
-                set(botTargetAtom, nextMode === 'research' ? 'pi' : 'pm')
+              const nextMode: OfficeModeId =
+                value === 'research' || value === 'cv-robotics' || value === 'dev'
+                  ? value
+                  : 'dev'
+              const firstRole = OFFICE_MODES[nextMode].roles[0]
+              if (firstRole) {
+                set(
+                  botTargetAtom,
+                  resolveRoleLocalTarget(firstRole, snapshot, bindings),
+                )
               }
               void handleSettingChange('officeMode', nextMode)
             }}
@@ -1384,66 +1516,184 @@ function renderOfficeTab(
             {officeDef.workflowSummary}
           </Callout>
 
-          {officeDef.roles.map((role) => (
-            <Box
-              key={`${officeMode}-${role.botName}`}
-              border
-              padding="sm"
-              radius="md"
-              background="muted"
-            >
-              <Stack gap="xs">
-                <Row justify="between" align="center" wrap>
-                  <Row gap="xs" align="center">
-                    <Text weight="semibold" size="sm">
-                      {role.title}
-                    </Text>
-                    <Badge tone="accent">{`bot:${role.botName}`}</Badge>
+          {officeDef.roles.map((role) => {
+            const boundBot = resolveRoleLocalTarget(role, snapshot, bindings)
+            const targetOptions = buildBotTargetOptions(
+              snapshot,
+              officeMode,
+              boundBot,
+            )
+            return (
+              <Box
+                key={`${officeMode}-${role.botName}`}
+                border
+                padding="sm"
+                radius="md"
+                background="muted"
+              >
+                <Stack gap="xs">
+                  <Row justify="between" align="center" wrap>
+                    <Row gap="xs" align="center" wrap>
+                      <Text weight="semibold" size="sm">
+                        {role.title}
+                      </Text>
+                      <Badge tone="accent">{`bot:${boundBot}`}</Badge>
+                    </Row>
+                    <Badge tone="neutral">{role.recommendedModelHint}</Badge>
                   </Row>
-                  <Badge tone="neutral">{role.recommendedModelHint}</Badge>
-                </Row>
-                <Text muted size="xs">
-                  职责：{role.responsibilities}
-                </Text>
-                <Text muted size="xs">
-                  协作关系：{role.communicatesWith}
-                </Text>
-                <Row gap="xs" wrap>
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    icon="download"
+                  <Text muted size="xs">
+                    职责：{role.responsibilities}
+                  </Text>
+                  <Text muted size="xs">
+                    协作关系：{role.communicatesWith}
+                  </Text>
+                  {(role.customSkills && role.customSkills.length > 0) ||
+                  (role.natureSkills && role.natureSkills.length > 0) ? (
+                    <Row gap="xs" wrap>
+                      {role.customSkills?.map((skill) => (
+                        <Badge key={skill.name} tone="success">
+                          {skill.name}
+                        </Badge>
+                      ))}
+                      {role.natureSkills && role.natureSkills.length > 0 ? (
+                        <Badge tone="neutral">
+                          {`+${role.natureSkills.length} nature-* 技能`}
+                        </Badge>
+                      ) : null}
+                    </Row>
+                  ) : null}
+                  <Select
+                    label="映射到本机 Bot（一键部署目标）"
+                    value={boundBot}
+                    options={targetOptions}
                     disabled={busy}
-                    onPress={() => void handleExportRoleSoul(officeMode, role)}
-                  >
-                    导出 SOUL.md
-                  </Button>
-                  {role.attachSlimTools ? (
+                    onChange={(value) => setRoleBotBinding(role.botName, value)}
+                  />
+                  <Row gap="xs" wrap>
+                    <Button
+                      tone="accent"
+                      size="xs"
+                      icon="zap"
+                      disabled={busy}
+                      onPress={() =>
+                        void handleProvisionBotRole(officeMode, role, boundBot)
+                      }
+                    >
+                      一键部署技能 &amp; SOUL.md
+                    </Button>
                     <Button
                       variant="outline"
                       size="xs"
-                      icon="plug"
+                      icon="download"
                       disabled={busy}
-                      onPress={() => void handleAttachSlimToolsToBot(role.botName)}
+                      onPress={() => void handleExportRoleSoul(officeMode, role)}
                     >
-                      挂载 slim_tools MCP
+                      导出 SOUL.md
                     </Button>
-                  ) : null}
-                </Row>
-                <Collapsible
-                  title={`查看 ${role.botName} 的 SOUL.md 协作规范`}
-                  defaultOpen={false}
-                >
-                  <CodeView
-                    code={role.soulMarkdown}
-                    wrap
-                    maxHeight="sm"
-                    label={`${role.botName}/SOUL.md`}
-                  />
-                </Collapsible>
-              </Stack>
-            </Box>
-          ))}
+                    {role.attachSlimTools ? (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        icon="plug"
+                        disabled={busy}
+                        onPress={() => void handleAttachSlimToolsToBot(boundBot)}
+                      >
+                        挂载 slim_tools MCP
+                      </Button>
+                    ) : null}
+                  </Row>
+                  <Collapsible
+                    title={`查看 ${role.botName} 的 SOUL.md 与专精技能`}
+                    defaultOpen={false}
+                  >
+                    <Stack gap="xs">
+                      <CodeView
+                        code={role.soulMarkdown}
+                        wrap
+                        maxHeight="sm"
+                        label={`${role.botName}/SOUL.md`}
+                      />
+                      {role.customSkills?.map((skill) => (
+                        <CodeView
+                          key={skill.name}
+                          code={skill.markdown}
+                          wrap
+                          maxHeight="sm"
+                          label={`.agents/skills/${skill.name}/SKILL.md`}
+                        />
+                      ))}
+                    </Stack>
+                  </Collapsible>
+                </Stack>
+              </Box>
+            )
+          })}
+        </Stack>
+      </Card>
+
+      <Card
+        title="项目治理与共享记忆（REVIEW.md + 共享档案）"
+        description="对标 Anthropic Verified Review 架构：只读防篡改 REVIEW.md（低/中/高风险门禁 + P0/P1 红线 + 踩坑反哺）搭配单源共享记忆文件，避免多 Bot 记忆漂移"
+      >
+        <Stack gap="sm">
+          <Row gap="xs" wrap>
+            <Button
+              tone="accent"
+              size="xs"
+              icon="check"
+              disabled={busy || !snapshot.workspace?.path}
+              onPress={() => void handleInitGovernanceFiles(officeMode, false)}
+            >
+              {`一键写入 REVIEW.md 与 ${sharedMemory.fileName}`}
+            </Button>
+            <Button
+              variant="outline"
+              size="xs"
+              icon="download"
+              disabled={busy}
+              onPress={() =>
+                void handleExportGovernanceFile('REVIEW.md', reviewCharter)
+              }
+            >
+              导出 REVIEW.md
+            </Button>
+            <Button
+              variant="outline"
+              size="xs"
+              icon="download"
+              disabled={busy}
+              onPress={() =>
+                void handleExportGovernanceFile(
+                  sharedMemory.fileName,
+                  sharedMemory.content,
+                )
+              }
+            >
+              {`导出 ${sharedMemory.fileName}`}
+            </Button>
+          </Row>
+          <Text muted size="xs">
+            安全写入策略：默认不覆盖已存在的 REVIEW.md 或 {sharedMemory.fileName}；建议在各 Bot 的 MEMORY.md 仅保留指向 {sharedMemory.fileName} 的路径指针。
+          </Text>
+          <Collapsible title="预览当前模式 REVIEW.md 审校宪章" defaultOpen={false}>
+            <CodeView
+              code={reviewCharter}
+              wrap
+              maxHeight="sm"
+              label="REVIEW.md"
+            />
+          </Collapsible>
+          <Collapsible
+            title={`预览 ${sharedMemory.fileName} 共享记忆模板`}
+            defaultOpen={false}
+          >
+            <CodeView
+              code={sharedMemory.content}
+              wrap
+              maxHeight="sm"
+              label={sharedMemory.fileName}
+            />
+          </Collapsible>
         </Stack>
       </Card>
 
@@ -1557,9 +1807,32 @@ function renderOfficeTab(
 
       <Card
         title="向办公室 Bot 派单 / 提问"
-        description="底层调用 orca orchestration send --to bot:<name>，让指定员工接手任务或跨岗位协作"
+        description="底层调用 orca orchestration send --to &quot;bot:<name>&quot;，支持一键填入科研联动剧本"
       >
         <Stack gap="sm">
+          <Box border padding="sm" radius="md" background="muted">
+            <Stack gap="xs">
+              <Text weight="semibold" size="xs">
+                一键填入联动剧本 (Playbooks)
+              </Text>
+              <Row gap="xs" wrap>
+                {OFFICE_PLAYBOOKS.map((playbook) => (
+                  <Button
+                    key={playbook.id}
+                    variant="outline"
+                    size="xs"
+                    icon="zap"
+                    disabled={busy}
+                    onPress={() =>
+                      handleApplyPlaybook(playbook, snapshot, officeMode)
+                    }
+                  >
+                    {playbook.title}
+                  </Button>
+                ))}
+              </Row>
+            </Stack>
+          </Box>
           <Select
             label="目标办公室 Bot"
             value={botTarget}

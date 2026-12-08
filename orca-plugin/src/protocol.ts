@@ -143,6 +143,32 @@ declare module 'orca' {
       input: { botName: string }
       output: { attached: boolean; command: string }
     }
+    'slim.initGovernanceFiles': {
+      input: { mode?: OfficeModeId; overwrite?: boolean }
+      output: {
+        targetDir: string
+        written: string[]
+        skipped: string[]
+      }
+    }
+    'slim.provisionBotRole': {
+      input: {
+        modeId: OfficeModeId
+        roleBotName: string
+        targetBotName?: string
+        includeSoul?: boolean
+        includeSkills?: boolean
+        mountNatureSkills?: boolean
+        attachSlimTools?: boolean
+      }
+      output: {
+        botName: string
+        botDir: string
+        writtenFiles: string[]
+        mountedNatureSkills: string[]
+        attachedSlimTools: boolean
+      }
+    }
   }
 
   interface PluginPanelEvents {
